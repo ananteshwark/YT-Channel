@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 from dotenv import load_dotenv
@@ -25,19 +27,14 @@ VALID_CHOICES = {
     "q11_instagram": {"A", "B"},
 }
 
+def _secret_names() -> tuple[str, ...]:
+    from pipeline import keys
+
+    return keys.secret_names()
+
+
 # Every secret the pipeline may read. Values are registered for log redaction.
-SECRET_NAMES = (
-    "ANTHROPIC_API_KEY",
-    "YOUTUBE_API_KEY",
-    "YOUTUBE_CLIENT_SECRET",
-    "YOUTUBE_REFRESH_TOKEN",
-    "TELEGRAM_BOT_TOKEN",
-    "PEXELS_API_KEY",
-    "PIXABAY_API_KEY",
-    "INSTAGRAM_ACCESS_TOKEN",
-    "R2_SECRET_ACCESS_KEY",
-    "DATABASE_URL",
-)
+SECRET_NAMES = _secret_names()
 
 
 class Cfg(dict):
@@ -81,18 +78,47 @@ def validate(cfg: Cfg) -> list[str]:
         problems.append("schedule.approval_timeout_hours must be positive")
     if cfg["embeddings"]["similarity_reject_threshold"] > 0.85:
         problems.append("similarity_reject_threshold may not be looser than 0.85 (rule 3)")
+    weights = cfg["trends"]["weights"]
+    if abs(sum(weights.values()) - 1.0) > 0.01:
+        problems.append(f"trends.weights must add up to 1.0 (now {sum(weights.values()):.2f})")
+    if cfg["trends"]["youtube_daily_unit_budget"] > 10000:
+        problems.append("trends.youtube_daily_unit_budget can't exceed the 10,000-unit default quota (rule 9)")
+    if cfg["llm"]["claude_hard_stop_usd"] > cfg["llm"]["monthly_budget_usd"]:
+        problems.append("llm.claude_hard_stop_usd must not exceed llm.monthly_budget_usd")
+    lf = cfg["long_form"]
+    if lf["min_minutes"] >= lf["max_minutes"]:
+        problems.append("long_form.min_minutes must be below max_minutes")
+    for key in ("trend_research_at", "initial_publish_time_utc"):
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(cfg["schedule"][key])):
+            problems.append(f"schedule.{key} must be HH:MM (24h)")
+    try:
+        ZoneInfo(cfg["schedule"]["timezone"])
+    except (ZoneInfoNotFoundError, ValueError):
+        problems.append(f"schedule.timezone {cfg['schedule']['timezone']!r} is not a valid timezone")
     for task, provider in cfg["llm"]["routing"].items():
         if provider not in {"claude", "local"}:
             problems.append(f"llm.routing.{task} must be claude or local")
     return problems
 
 
+def config_path() -> Path:
+    return Path(os.environ.get("PIPELINE_CONFIG", ROOT / "config.yaml"))
+
+
+def env_path() -> Path:
+    return Path(os.environ.get("PIPELINE_ENV", ROOT / ".env"))
+
+
+def read(path: str | Path | None = None) -> Cfg:
+    """Uncached, unvalidated read (the settings page uses this)."""
+    with open(path or config_path(), encoding="utf-8") as fh:
+        return Cfg(yaml.safe_load(fh))
+
+
 @lru_cache(maxsize=1)
 def load(path: str | None = None) -> Cfg:
-    load_dotenv(ROOT / ".env", override=False)
-    cfg_path = Path(path or os.environ.get("PIPELINE_CONFIG", ROOT / "config.yaml"))
-    with open(cfg_path, encoding="utf-8") as fh:
-        cfg = Cfg(yaml.safe_load(fh))
+    load_dotenv(env_path(), override=False)
+    cfg = read(path)
     problems = validate(cfg)
     if problems:
         raise ConfigError("config.yaml is invalid:\n  - " + "\n  - ".join(problems))

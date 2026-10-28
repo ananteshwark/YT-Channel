@@ -37,6 +37,19 @@ services:
       - ./output:/app/output
       - ./inbox:/app/inbox
 
+  # Settings page for every setting and key. Published on this machine's loopback only;
+  # from another computer use an SSH tunnel. Access link: `make settings-link-docker`.
+  settings:
+    build: .
+    command: ["python", "-m", "pipeline", "settings-ui", "--host", "0.0.0.0", "--port", "8787"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - ./config.yaml:/app/config.yaml      # read-write: the page edits these two files in place
+      - ./.env:/app/.env
+      - ./data:/app/data
+
   # Local LLM for cheap tasks (idea angles). Model: qwen2.5:7b-instruct (Apache-2.0).
   ollama:
     image: ollama/ollama:0.12.6

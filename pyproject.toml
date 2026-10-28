@@ -15,3 +15,6 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B"]
 ignore = ["E402", "B905"]
+
+[tool.ruff.lint.per-file-ignores]
+"pipeline/settings_ui/page.py" = ["E501"]   # inline CSS

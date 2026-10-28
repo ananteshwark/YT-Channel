@@ -19,6 +19,12 @@ Jobs retry with exponential backoff (1, 2, 4… min, max 6 h, 4 attempts) before
 | No music in the mix | no `assets/music/manifest.yaml` or files missing | add licensed tracks to the manifest |
 | Preview won't send | file > 49 MB (unusual: preview bitrate is capped) | open `output/<id>/en/preview.mp4` locally |
 | Item expired | no answer before the deadline | `/revive <video_id>` in Telegram |
+| Settings page says "Open the access link" | no cookie yet, or the token file changed | `make settings-link` (Docker: `make settings-link-docker`) and open that link |
+| Settings page: "Unexpected Host header" | opened via a hostname or tunnel port the page doesn't expect | start it with `--allow-host <name:port>` |
+| "Find my chat ID" says the bot is busy | the bot service holds the Telegram connection | `docker compose stop bot`, try again, `docker compose start bot` |
+| Saved settings don't take effect | services read settings at start-up | `make restart` |
+| Settings page can't write config.yaml/.env (Docker) | host files not writable by the container user (uid 1000) | `sudo chown 1000 config.yaml .env` |
+| Need an older config or .env | a save went wrong | copies are in `data/backups/` (last 10 of each) |
 | Database locked (SQLite) | heavy concurrent use | move to Postgres: `docker compose --profile postgres up -d db`, set `DATABASE_URL` |
 
 **Re-run one stage by hand:** see the stage table in README; each accepts `--video-id`.

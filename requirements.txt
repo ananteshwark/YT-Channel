@@ -10,6 +10,7 @@ APScheduler>=3.10,<4
 python-telegram-bot>=22.0,<23
 feedparser>=6.0,<7
 trafilatura>=2.0,<3
+ruamel.yaml>=0.18,<0.20
 numpy>=1.26
 matplotlib>=3.9
 pillow>=10.4

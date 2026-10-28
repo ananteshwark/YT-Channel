@@ -1,0 +1,15 @@
+# Never bake secrets or working data into the image.
+.env
+.env.*
+!.env.example
+data/
+output/
+inbox/
+secrets/
+.venv/
+.git/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+assets/music/*
+!assets/music/manifest.example.yaml

@@ -5,6 +5,8 @@
     python -m pipeline serve        worker + scheduler (what the Docker service runs)
     python -m pipeline bot          Telegram approval bot
     python -m pipeline status       recent videos, queue, Claude spend, YouTube quota
+    python -m pipeline settings-ui  local settings page for every setting and key (http://127.0.0.1:8787)
+    python -m pipeline settings-link print the settings page's access link
 """
 from __future__ import annotations
 
@@ -14,10 +16,10 @@ import shutil
 import subprocess
 import sys
 
-from pipeline import db, logs, settings
+from pipeline import choices, db, keys, logs, settings
 
-REQUIRED_PHASE1 = ["ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "YOUTUBE_API_KEY"]
-OPTIONAL_PHASE1 = ["PEXELS_API_KEY", "PIXABAY_API_KEY"]
+REQUIRED_PHASE1 = [k.name for k in keys.required(1)]
+OPTIONAL_PHASE1 = [k.name for k in keys.KEYS if k.phase == 1 and not k.required]
 
 
 def cmd_setup() -> int:
@@ -30,6 +32,8 @@ def cmd_setup() -> int:
         return 1
     for d in cfg.get("open_decisions", []):
         print(f"! open decision ({d['id']}, blocks phase {d['blocks_phase']}): {d['summary']}")
+    for c in choices.conflicts(cfg["choices"]):
+        print(f"! choice conflict: {c}")
     for name in REQUIRED_PHASE1:
         present = bool(os.environ.get(name))
         ok &= present
@@ -73,12 +77,27 @@ def cmd_status() -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(prog="python -m pipeline", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["setup", "run-daily", "serve", "bot", "status"])
+    ap.add_argument("command", choices=["setup", "run-daily", "serve", "bot", "status", "settings-ui",
+                                           "settings-link"])
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--host", default="127.0.0.1", help="settings-ui bind address")
+    ap.add_argument("--port", type=int, default=8787, help="settings-ui port")
+    ap.add_argument("--allow-host", action="append", default=[],
+                    help="extra Host header the settings page accepts (e.g. mybox.local:8787)")
     args = ap.parse_args()
     logs.setup()
     if args.command == "setup":
         return cmd_setup()
+    if args.command == "settings-link":
+        from pipeline.settings_ui import server
+
+        print(server.access_link(args.port))
+        return 0
+    if args.command == "settings-ui":
+        from pipeline.settings_ui import server
+
+        server.serve(args.host, args.port, args.allow_host)
+        return 0
     settings.load()
     if args.command == "run-daily":
         from pipeline import jobqueue, llm, orchestrator

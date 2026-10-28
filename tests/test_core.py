@@ -105,3 +105,8 @@ def test_telegram_keyboard_rejects_long_callback_data():
 def test_notify_dry_run_sends_nothing(capsys):
     notify.send("hello", [[("A", "a:1")]])
     assert "[telegram dry-run]" in capsys.readouterr().out
+
+
+def test_telegram_token_inside_bot_url_is_redacted():
+    url = "https://api.telegram.org/bot123456789:AAHfakefakefakefakefakefakefakefake1/getMe"
+    assert "AAHfake" not in logs.redact(url)

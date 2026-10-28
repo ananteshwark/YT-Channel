@@ -41,7 +41,7 @@ A self-hosted pipeline for **The Why Ledger** (@TheWhyLedgerIn), a money & econo
 ```bash
 git clone https://github.com/ananteshwark/YT-Channel && cd YT-Channel
 make setup            # venv, deps, .env from the template, DB, checks
-# fill in .env (docs/ACCOUNTS.md says where each key comes from), then:
+make settings         # opens the settings page: paste your keys, press Test on each
 make setup            # re-run: all ✔ means ready
 make dry-run          # every stage on fixtures: no paid calls, nothing sent
 make setup-docker     # build images and pull the local model (qwen2.5:7b-instruct)
@@ -49,7 +49,32 @@ make up               # worker + scheduler + Telegram bot + local LLM
 make run-daily        # optional: get today's ideas now instead of waiting for 07:30
 ```
 
-**Getting `TELEGRAM_CHAT_ID`:** create the bot with @BotFather, send it `/start` from your phone, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and copy `message.chat.id`. The bot ignores every other chat.
+## Settings page
+
+`make settings` starts a page on this machine for **every setting and key**, and prints its access link:
+
+| Tab | What you set |
+|---|---|
+| API keys | every `.env` key with where to get it, a **Test** button, and **Find my chat ID** for Telegram |
+| Your choices | Q1–Q11. Changing Q5, Q6 or Q7 also updates the cadence, length or budget it implies; conflicts are flagged |
+| Channel & niche | name, handles, niche description and keywords, research regions per language |
+| Schedule & cadence | timezone, research and publish times, approval timeout, videos per week, Shorts/Reels per day |
+| Content format | length, speaking pace, hook timing, B-roll clip length, stock providers |
+| Research & trends | source rules, credible domains, keywords, feeds, YouTube quota, scoring weights |
+| Models & budget | Claude model and effort per task, spend cap, local model, routing, similarity threshold |
+| Voice & media | loudness, noise reduction, Whisper, music level |
+| Advanced (YAML) | the whole `config.yaml`, including visual styles |
+| Status & tests | missing keys, conflicts, spend, and one-click connection tests |
+
+How it keeps your keys safe:
+- Saved secrets are never sent back to the browser; you only see `set · ends …abcd`. Leave a box empty to keep the saved value.
+- It listens on `127.0.0.1` only and needs the access link, which sets a cookie and then drops the token from the URL. Every save is CSRF-checked.
+- To reach it from your laptop: `ssh -L 8787:127.0.0.1:8787 <the-box>`, then open the same link.
+- Nothing is saved unless the whole config passes the hard-rule checks. Caps above 1 long-form / 2 Shorts a day, fewer than 5 sources, or a similarity limit above 0.85 are refused.
+- `config.yaml` keeps its comments. Every save leaves a backup in `data/backups/`, and `.env` is written with owner-only permissions.
+- Services read settings when they start, so apply changes with `make restart`.
+
+In Docker, use `make settings-docker` instead. It runs the page as a service published on this machine's loopback address only.
 
 ## Every stage runs on its own
 
@@ -62,7 +87,7 @@ make run-daily        # optional: get today's ideas now instead of waiting for 0
 | Edit | `python -m pipeline.stages.edit --video-id ID [--new-style]` | full render with placeholder B-roll |
 | Similarity guard | `python -m pipeline.guards.similarity script.txt` | |
 
-Other commands: `python -m pipeline status` (videos, queue, Claude spend, YouTube quota). Telegram: `/status` and `/revive <video_id>`.
+Other commands: `make settings` (settings page), `make settings-link` (print its link again), `make restart` (apply saved settings), `python -m pipeline status` (videos, queue, Claude spend, YouTube quota). Telegram: `/status` and `/revive <video_id>`.
 
 ## Layout
 
@@ -70,6 +95,8 @@ Other commands: `python -m pipeline status` (videos, queue, Claude spend, YouTub
 config.yaml              your choices + every tunable
 pipeline/
   settings.py logs.py    config loading, secret-redacting logs
+  keys.py choices.py     registry of every .env key; the Q1–Q11 questions, their effects and conflicts
+  settings_ui/           local settings page (store, connection checks, server, page)
   db.py jobqueue.py      SQLite/Postgres models, durable retrying job queue
   llm.py                 Claude (metered, monthly hard stop) + local Ollama
   youtube_api.py         read-only Data API client with a daily quota ledger

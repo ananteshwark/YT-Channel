@@ -148,10 +148,10 @@ variation:
   avoid_repeat_within: 3     # don't reuse the same structure within the last N videos
 
 visual_styles:               # rotated; at least 4 (rule 3)
-  ledger_paper:   {bg: "#F4EFE6", fg: "#1D1D1B", accent: "#C8102E", font: "DejaVuSerif-Bold.ttf", broll_ratio: 0.45, motion: slow_zoom}
+  ledger_paper: {bg: "#F4EFE6", fg: "#1D1D1B", accent: "#C8102E", font: "DejaVuSerif-Bold.ttf", broll_ratio: 0.45, motion: slow_zoom}
   midnight_chart: {bg: "#0E1525", fg: "#E8EEF7", accent: "#2EC4B6", font: "DejaVuSans-Bold.ttf", broll_ratio: 0.30, motion: pan}
-  bold_block:     {bg: "#FFD23F", fg: "#111111", accent: "#3A86FF", font: "DejaVuSans-Bold.ttf", broll_ratio: 0.40, motion: punch_in}
-  clean_slate:    {bg: "#FFFFFF", fg: "#222831", accent: "#00ADB5", font: "DejaVuSans.ttf", broll_ratio: 0.55, motion: slow_zoom}
+  bold_block: {bg: "#FFD23F", fg: "#111111", accent: "#3A86FF", font: "DejaVuSans-Bold.ttf", broll_ratio: 0.40, motion: punch_in}
+  clean_slate: {bg: "#FFFFFF", fg: "#222831", accent: "#00ADB5", font: "DejaVuSans.ttf", broll_ratio: 0.55, motion: slow_zoom}
 
 # ---------------------------------------------------------------------------
 # Research

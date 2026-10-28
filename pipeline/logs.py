@@ -9,7 +9,7 @@ _SECRETS: set[str] = set()
 # Generic token shapes, in case something unregistered slips into a message.
 _PATTERNS = [
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),
-    re.compile(r"\b\d{6,12}:[A-Za-z0-9_\-]{30,}\b"),          # Telegram bot token
+    re.compile(r"(?<!\d)\d{6,12}:[A-Za-z0-9_\-]{30,}"),       # Telegram bot token (also inside /bot<token>/ URLs)
     re.compile(r"ya29\.[A-Za-z0-9_\-\.]{20,}"),               # Google OAuth access token
     re.compile(r"1//[A-Za-z0-9_\-]{20,}"),                    # Google refresh token
     re.compile(r"EAA[A-Za-z0-9]{30,}"),                       # Meta access token

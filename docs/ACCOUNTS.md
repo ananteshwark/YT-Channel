@@ -1,12 +1,15 @@
 # Accounts, keys and approvals
 
+Enter every key on the settings page (`make settings`): each one has a "get it" link and a **Test** button.
+For the Telegram chat ID, send `/start` to your bot, then press **Find my chat ID**.
+
 ## Phase 1 (needed now)
 
 | # | What | Where | Goes in |
 |---|---|---|---|
 | 1 | **Anthropic API key** + a monthly spend limit at or under your budget | console.anthropic.com > API keys; Billing > limits | `ANTHROPIC_API_KEY` |
 | 2 | **Telegram bot** | @BotFather > /newbot | `TELEGRAM_BOT_TOKEN` |
-| 3 | Your **Telegram chat id** | send /start to the bot, then open `getUpdates` (README) | `TELEGRAM_CHAT_ID` |
+| 3 | Your **Telegram chat id** | send /start to the bot, then press **Find my chat ID** on the settings page | `TELEGRAM_CHAT_ID` |
 | 4 | **Google Cloud project** with **YouTube Data API v3** enabled, plus an **API key** restricted to that API | console.cloud.google.com > APIs & Services | `YOUTUBE_API_KEY` |
 | 5 | **Pexels API key** (free) | pexels.com/api | `PEXELS_API_KEY` |
 | 6 | **Pixabay API key** (free) | pixabay.com/api/docs | `PIXABAY_API_KEY` |

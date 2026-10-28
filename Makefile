@@ -2,11 +2,13 @@ PY ?= python3
 VENV ?= .venv
 BIN := $(VENV)/bin
 
-.PHONY: help setup setup-docker run-daily up down logs test lint dry-run preview status
+.PHONY: help setup setup-docker settings settings-link settings-docker settings-link-docker restart run-daily up down logs test lint dry-run preview status
 
 help:
 	@echo "make setup        local venv, deps, .env from template, DB, config + key checks"
 	@echo "make setup-docker build images, pull the local model, run the checks in a container"
+	@echo "make settings     settings page for every setting and key (prints the access link)"
+	@echo "make restart      apply saved settings to the running services"
 	@echo "make run-daily    trend research now; today's ideas card goes to Telegram"
 	@echo "make up / down    start / stop worker, scheduler, bot and local model (docker compose)"
 	@echo "make dry-run      every stage with fixtures: no paid calls, nothing sent"
@@ -29,6 +31,25 @@ setup-docker:
 	docker compose up -d ollama
 	docker compose exec ollama ollama pull qwen2.5:7b-instruct
 	docker compose run --rm pipeline python -m pipeline setup
+
+settings:
+	@test -f .env || cp .env.example .env
+	$(BIN)/python -m pipeline settings-ui
+
+settings-link:
+	@$(BIN)/python -m pipeline settings-link
+
+settings-docker:
+	@test -f .env || cp .env.example .env
+	mkdir -p data
+	docker compose up -d settings
+	@sleep 2; docker compose exec settings python -m pipeline settings-link
+
+settings-link-docker:
+	@docker compose exec settings python -m pipeline settings-link
+
+restart:
+	docker compose up -d --force-recreate pipeline bot
 
 run-daily:
 	$(BIN)/python -m pipeline run-daily

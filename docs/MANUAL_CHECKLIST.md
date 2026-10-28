@@ -1,7 +1,7 @@
 # What I must do manually
 
 **Once**
-- [ ] Get the Phase 1 keys in docs/ACCOUNTS.md into `.env`; `make setup` shows all ✔
+- [ ] Run `make settings`, paste the Phase 1 keys from docs/ACCOUNTS.md, press **Test** on each, then `make setup` shows all ✔
 - [ ] Set a spend limit on the Anthropic console (the pipeline also stops itself at $20/month)
 - [ ] Claim @thewhyledgerin on Instagram; create @TheWhyLedgerIn on YouTube and phone-verify it
 - [ ] Submit the YouTube API audit form (needed before any public API upload in Phase 2)
