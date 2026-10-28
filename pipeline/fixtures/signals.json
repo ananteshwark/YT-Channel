@@ -1,0 +1,17 @@
+[
+  {"text": "Why are egg prices so high? The economics explained", "source": "youtube_outlier", "url": "https://www.youtube.com/watch?v=fixture01", "lang": "en", "region": "US", "metric": 2400000, "published": "2026-10-25T14:00:00Z", "extra": {}},
+  {"text": "How egg prices exploded: supply shock explained", "source": "youtube", "url": "https://www.youtube.com/watch?v=fixture02", "lang": "en", "region": "US", "metric": 310000, "published": "2026-10-24T10:00:00Z", "extra": {}},
+  {"text": "egg prices", "source": "google_trends", "url": "https://trends.google.com/trending?geo=US", "lang": "en", "region": "US", "metric": 200000, "published": "2026-10-27T08:00:00Z", "extra": {}},
+  {"text": "Why is the rupee falling against the dollar?", "source": "youtube", "url": "https://www.youtube.com/watch?v=fixture03", "lang": "en", "region": "IN", "metric": 890000, "published": "2026-10-23T09:00:00Z", "extra": {}},
+  {"text": "रुपया क्यों गिर रहा है डॉलर के मुकाबले", "source": "youtube_outlier", "url": "https://www.youtube.com/watch?v=fixture04", "lang": "hi", "region": "IN", "metric": 1200000, "published": "2026-10-22T09:00:00Z", "extra": {}},
+  {"text": "How do central banks actually create money?", "source": "reddit", "url": "https://www.reddit.com/r/AskEconomics/comments/fixture05", "lang": "en", "region": "", "metric": 22, "published": "2026-10-26T12:00:00Z", "extra": {}},
+  {"text": "Inflación explicada: por qué todo cuesta más", "source": "youtube", "url": "https://www.youtube.com/watch?v=fixture06", "lang": "es", "region": "MX", "metric": 450000, "published": "2026-10-21T16:00:00Z", "extra": {}},
+  {"text": "Warum Mieten in Deutschland so stark steigen – Wohnungsmarkt erklärt", "source": "youtube", "url": "https://www.youtube.com/watch?v=fixture07", "lang": "de", "region": "DE", "metric": 380000, "published": "2026-10-25T18:00:00Z", "extra": {}},
+  {"text": "Why tariffs raise prices for the country that imposes them", "source": "news", "url": "https://www.bbc.co.uk/news/business-fixture08", "lang": "en", "region": "", "metric": 1, "published": "2026-10-27T06:00:00Z", "extra": {}},
+  {"text": "How supermarket loyalty cards make money", "source": "reddit", "url": "https://www.reddit.com/r/explainlikeimfive/comments/fixture09", "lang": "en", "region": "", "metric": 18, "published": "2026-10-24T20:00:00Z", "extra": {}},
+  {"text": "Celebrity gossip roundup this week", "source": "google_trends", "url": "https://trends.google.com/trending?geo=GB", "lang": "en", "region": "GB", "metric": 500000, "published": "2026-10-27T08:00:00Z", "extra": {}},
+  {"text": "Champions League highlights", "source": "google_trends", "url": "https://trends.google.com/trending?geo=ES", "lang": "es", "region": "ES", "metric": 1000000, "published": "2026-10-27T08:00:00Z", "extra": {}},
+  {"text": "Why airlines barely make a profit: the business model explained", "source": "youtube_outlier", "url": "https://www.youtube.com/watch?v=fixture10", "lang": "en", "region": "GB", "metric": 760000, "published": "2026-10-20T12:00:00Z", "extra": {}},
+  {"text": "Pourquoi l'or atteint des records : l'économie expliquée", "source": "youtube", "url": "https://www.youtube.com/watch?v=fixture11", "lang": "fr", "region": "FR", "metric": 210000, "published": "2026-10-26T07:00:00Z", "extra": {}},
+  {"text": "What is national debt and who do countries owe?", "source": "reddit", "url": "https://www.reddit.com/r/economics/comments/fixture12", "lang": "en", "region": "", "metric": 25, "published": "2026-10-25T11:00:00Z", "extra": {}}
+]

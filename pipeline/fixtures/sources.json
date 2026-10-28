@@ -1,0 +1,12 @@
+[
+  {"url": "https://s1.fixture.invalid/egg-supply", "domain": "s1.fixture.invalid", "title": "FIXTURE: Egg supply report",
+   "text": "FIXTURE TEXT FOR DRY RUNS ONLY. In the fixture year, avian influenza outbreaks led to the loss of 43 million egg-laying hens. Because laying flocks take months to rebuild, supply recovered slowly. Wholesale egg prices rose to 4.25 dollars per dozen at the peak. Producers said feed costs also rose by 20 percent over the same period."},
+  {"url": "https://s2.fixture.invalid/price-elasticity", "domain": "s2.fixture.invalid", "title": "FIXTURE: Price elasticity of staple foods",
+   "text": "FIXTURE TEXT FOR DRY RUNS ONLY. Demand for eggs is price inelastic: households buy roughly the same number of eggs even when prices rise. When supply falls and demand barely changes, prices must rise until enough buyers drop out. Economists call this a supply shock."},
+  {"url": "https://s3.fixture.invalid/retail-margins", "domain": "s3.fixture.invalid", "title": "FIXTURE: Retail margins on eggs",
+   "text": "FIXTURE TEXT FOR DRY RUNS ONLY. Retail egg prices lag wholesale prices by several weeks. Supermarkets often use eggs as a loss leader to bring shoppers into stores. Retail prices peaked at 6.23 dollars per dozen, about 8 weeks after wholesale prices hit 4.25 dollars per dozen."},
+  {"url": "https://s4.fixture.invalid/history", "domain": "s4.fixture.invalid", "title": "FIXTURE: A short history of egg prices",
+   "text": "FIXTURE TEXT FOR DRY RUNS ONLY. Egg prices have spiked before. In 2015 an earlier bird flu outbreak cut supply and prices more than doubled within months. Each time, prices fell back once flocks were rebuilt."},
+  {"url": "https://s5.fixture.invalid/futures", "domain": "s5.fixture.invalid", "title": "FIXTURE: How farmers rebuild flocks",
+   "text": "FIXTURE TEXT FOR DRY RUNS ONLY. A replacement hen takes about 5 months to reach laying age. Hatcheries can only produce a limited number of chicks each week, which caps how fast supply can recover."}
+]

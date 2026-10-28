@@ -1,0 +1,33 @@
+{
+  "scenes": [
+    {"id": "s01", "section": "hook", "narration": "Eggs are one of the cheapest proteins you can buy. So how did a dozen end up costing more than six dollars?", "on_screen_text": "$6.23", "visual": {"type": "kinetic_text", "query": "", "description": "Price counter ticking up", "chart": {"kind": "none", "title": "", "labels": [], "values": [], "unit": "", "source_ref": ""}},
+     "claims": [{"text": "Retail egg prices peaked at $6.23 a dozen", "source_refs": ["S3"], "quote": "Retail prices peaked at 6.23 dollars per dozen"}]},
+    {"id": "s02", "section": "promise", "narration": "By the end of this video you'll know exactly why, and why the price always falls back.", "on_screen_text": "Why?", "visual": {"type": "stock", "query": "egg carton supermarket shelf", "description": "", "chart": {"kind": "none", "title": "", "labels": [], "values": [], "unit": "", "source_ref": ""}}, "claims": []},
+    {"id": "s03", "section": "body", "narration": "It starts on the farm. Bird flu outbreaks wiped out tens of millions of laying hens, forty three million of them.", "on_screen_text": "43M hens", "visual": {"type": "stock", "query": "chicken farm barn hens", "description": "", "chart": {"kind": "none", "title": "", "labels": [], "values": [], "unit": "", "source_ref": ""}},
+     "claims": [{"text": "43 million hens were lost", "source_refs": ["S1"], "quote": "avian influenza outbreaks led to the loss of 43 million egg-laying hens"}]},
+    {"id": "s04", "section": "body", "narration": "And you can't replace a hen overnight. A new one needs about five months before she lays a single egg.", "on_screen_text": "5 months", "visual": {"type": "diagram", "query": "", "description": "Timeline from chick to laying hen", "chart": {"kind": "none", "title": "", "labels": [], "values": [], "unit": "", "source_ref": ""}},
+     "claims": [{"text": "A replacement hen takes about 5 months to lay", "source_refs": ["S5"], "quote": "A replacement hen takes about 5 months to reach laying age"}]},
+    {"id": "s05", "section": "pattern_interrupt", "narration": "Quick question: if eggs doubled in price tomorrow, would you buy half as many? Most people wouldn't.", "on_screen_text": "2x price?", "visual": {"type": "kinetic_text", "query": "", "description": "Question card", "chart": {"kind": "none", "title": "", "labels": [], "values": [], "unit": "", "source_ref": ""}}, "claims": []},
+    {"id": "s06", "section": "body", "narration": "Economists call that inelastic demand. We keep buying about the same number of eggs, so when supply drops, the price has to climb until enough buyers give up.", "on_screen_text": "Supply shock", "visual": {"type": "chart", "query": "", "description": "Wholesale vs retail price", "chart": {"kind": "bar", "title": "Peak price per dozen", "labels": ["Wholesale", "Retail"], "values": [4.25, 6.23], "unit": "$", "source_ref": "S3"}},
+     "claims": [{"text": "Egg demand is price inelastic", "source_refs": ["S2"], "quote": "Demand for eggs is price inelastic"}]},
+    {"id": "s07", "section": "payoff", "narration": "That's the whole story: a sudden loss of hens, slow replacement, and buyers who barely cut back. And as before, once flocks are rebuilt, prices fall back.", "on_screen_text": "Prices fall back", "visual": {"type": "stock", "query": "fresh eggs basket farm morning", "description": "", "chart": {"kind": "none", "title": "", "labels": [], "values": [], "unit": "", "source_ref": ""}},
+     "claims": [{"text": "Prices fell back once flocks were rebuilt", "source_refs": ["S4"], "quote": "Each time, prices fell back once flocks were rebuilt"}]},
+    {"id": "s08", "section": "end_screen", "narration": "If you want to see why supermarkets sometimes sell eggs at a loss on purpose, that video is next.", "on_screen_text": "Next: loss leaders", "visual": {"type": "kinetic_text", "query": "", "description": "End screen", "chart": {"kind": "none", "title": "", "labels": [], "values": [], "unit": "", "source_ref": ""}}, "claims": []}
+  ],
+  "open_loops": ["Why the price always falls back"],
+  "related_video_hook": "Why supermarkets sell some products at a loss",
+  "titles": [
+    {"title": "Why Egg Prices Exploded (And Why They Always Fall Back)", "why_accurate": "Covers both"},
+    {"title": "The Economics of a $6 Dozen Eggs", "why_accurate": "Uses the sourced peak"},
+    {"title": "How Bird Flu Broke the Egg Market", "why_accurate": "Main cause"},
+    {"title": "Eggs Explain Supply Shocks Better Than Any Textbook", "why_accurate": "Teaches the concept"},
+    {"title": "Why You Kept Buying Eggs Anyway", "why_accurate": "Inelastic demand"}
+  ],
+  "thumbnail_concepts": [
+    {"text": "$6 EGGS?", "concept": "Single egg on a price tag, red arrow up"},
+    {"text": "43M hens gone", "concept": "Empty barn silhouette with counter"},
+    {"text": "Supply shock", "concept": "Supply curve snapping left"}
+  ],
+  "description_summary": "Why egg prices spiked, explained with supply, demand and the biology of a laying hen.",
+  "chapters": [{"scene_id": "s01", "label": "The $6 dozen"}, {"scene_id": "s03", "label": "What happened on farms"}, {"scene_id": "s06", "label": "Inelastic demand"}, {"scene_id": "s07", "label": "Why prices fall back"}]
+}

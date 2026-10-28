@@ -1,0 +1,109 @@
+"""Pipeline command line.
+
+    python -m pipeline setup        validate config.yaml + .env, create the database, check tools
+    python -m pipeline run-daily    run trend research now and send today's ideas card
+    python -m pipeline serve        worker + scheduler (what the Docker service runs)
+    python -m pipeline bot          Telegram approval bot
+    python -m pipeline status       recent videos, queue, Claude spend, YouTube quota
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+
+from pipeline import db, logs, settings
+
+REQUIRED_PHASE1 = ["ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "YOUTUBE_API_KEY"]
+OPTIONAL_PHASE1 = ["PEXELS_API_KEY", "PIXABAY_API_KEY"]
+
+
+def cmd_setup() -> int:
+    ok = True
+    try:
+        cfg = settings.load()
+        print(f"✔ config.yaml valid: {cfg['brand']['name']} {cfg['brand']['youtube_handle']}, niche={cfg['niche']['id']}")
+    except settings.ConfigError as exc:
+        print(f"✘ {exc}")
+        return 1
+    for d in cfg.get("open_decisions", []):
+        print(f"! open decision ({d['id']}, blocks phase {d['blocks_phase']}): {d['summary']}")
+    for name in REQUIRED_PHASE1:
+        present = bool(os.environ.get(name))
+        ok &= present
+        print(f"{'✔' if present else '✘'} {name} {'set' if present else 'MISSING (see .env.example)'}")
+    for name in OPTIONAL_PHASE1:
+        present = bool(os.environ.get(name))
+        print(f"{'✔' if present else '·'} {name} {'set' if present else 'not set: placeholder cards replace B-roll'}")
+    for tool in ("ffmpeg", "ffprobe"):
+        found = shutil.which(tool)
+        ok &= bool(found)
+        print(f"{'✔' if found else '✘'} {tool} {'found' if found else 'not installed'}")
+    try:
+        gpu = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
+                             capture_output=True, text=True, timeout=10)
+        print(f"✔ GPU: {gpu.stdout.strip()}" if gpu.returncode == 0 else "· no NVIDIA GPU visible (Whisper will be slow)")
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        print("· nvidia-smi not found (Whisper will be slow on CPU)")
+    music = settings.path(cfg["music"]["library_dir"], "manifest.yaml")
+    print(f"{'✔' if music.exists() else '·'} music manifest {'found' if music.exists() else 'missing: videos render without music'}")
+    db.init()
+    print(f"✔ database ready ({db.database_url().split('://')[0]})")
+    return 0 if ok else 1
+
+
+def cmd_status() -> None:
+    from sqlalchemy import func
+
+    from pipeline import llm, youtube_api
+    from pipeline.db import Job, Video, select
+
+    db.init()
+    with db.session() as s:
+        for v in s.scalars(select(Video).order_by(Video.created_at.desc()).limit(10)):
+            print(f"{v.id:45s} {v.status}")
+        counts = dict(s.execute(select(Job.status, func.count()).group_by(Job.status)).all())
+    print(f"queue: {counts}")
+    print(f"Claude spend this month: ${llm.month_to_date_usd():.2f} of ${settings.load()['llm']['claude_hard_stop_usd']} cap")
+    print(f"YouTube read quota today: {youtube_api.units_used()} units")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="python -m pipeline", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("command", choices=["setup", "run-daily", "serve", "bot", "status"])
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+    logs.setup()
+    if args.command == "setup":
+        return cmd_setup()
+    settings.load()
+    if args.command == "run-daily":
+        from pipeline import jobqueue, llm, orchestrator
+        from pipeline.stages.trends.__main__ import run
+
+        llm.set_dry_run(args.dry_run)
+        db.init()
+        orchestrator.register_handlers()
+        run(dry_run=args.dry_run)
+        if not args.dry_run:
+            while jobqueue.run_one():
+                pass
+    elif args.command == "serve":
+        from pipeline import orchestrator
+
+        orchestrator.run()
+    elif args.command == "bot":
+        from pipeline.stages.approval import bot
+
+        db.init()
+        bot.run()
+    elif args.command == "status":
+        cmd_status()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

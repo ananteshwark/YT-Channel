@@ -1,0 +1,327 @@
+# The Why Ledger: pipeline configuration.
+# Edit any value and re-run `make setup` to validate. Secrets never go here; they live in .env.
+
+# ---------------------------------------------------------------------------
+# Your setup choices (Q1-Q11). `make setup` validates these.
+# ---------------------------------------------------------------------------
+choices:
+  q1_niche: A            # Money & economics explainers (picked for you: highest RPM, evergreen, chart-friendly, language-neutral visuals)
+  q2_languages: A        # ONE channel; every long-form + Short carries hi/es/de/fr audio tracks
+  q3_brand: custom       # The Why Ledger, @TheWhyLedgerIn
+  q4_voice: C            # You record English; native-speaker voice actors for non-English
+  q5_cadence: A          # 3 long-form/week + 1 Short + 1 Reel/day
+  q6_length: A           # 8-12 minutes
+  q7_budget: A           # Under USD 25/month: local models on the 3090, free stock APIs
+  q8_approvals: A        # Telegram
+  q9_translation_review: B   # Automated checks only
+  q10_dubs: A            # Dub files uploaded as audio tracks (no YouTube auto-dub)
+  q11_instagram: A       # Reel sent to your phone; you post with Meta AI translation on
+
+# Open conflicts in these choices; Phase 2 is blocked until they're resolved (see docs/DECISIONS.md).
+open_decisions:
+  - id: voice_vs_budget
+    summary: "Q4=C (native voice actors) and Q7=A (< USD 25/month) are incompatible: ~52 actor tracks/month."
+    blocks_phase: 2
+
+# ---------------------------------------------------------------------------
+# Brand & channel
+# ---------------------------------------------------------------------------
+brand:
+  name: "The Why Ledger"
+  youtube_handle: "@TheWhyLedgerIn"
+  instagram_handle: "@thewhyledgerin"
+  tagline: "How money, markets and businesses really work."
+
+niche:
+  id: money_economics
+  description: >
+    Explainers on how money, markets, prices, banks, central banks, trade,
+    businesses and economic history really work. Educational, evidence-based,
+    never personalised financial advice.
+  # An idea must match at least one include keyword (or pass the embedding gate) and no exclude keyword.
+  include_keywords:
+    - economy
+    - economics
+    - inflation
+    - interest rate
+    - central bank
+    - recession
+    - money
+    - currency
+    - market
+    - stock market
+    - bond
+    - debt
+    - bank
+    - tariff
+    - trade
+    - prices
+    - business model
+    - monopoly
+    - supply chain
+    - housing market
+    - wages
+    - gdp
+    - unemployment
+    - rupee
+    - dollar
+    - euro
+    - gold
+    - oil price
+    - startup
+    - bankruptcy
+    - subsidy
+    - tax
+  exclude_keywords:
+    - celebrity
+    - gossip
+    - crypto pump
+    - giveaway
+    - "buy now"
+    - stock tip
+    - "which stock"
+    - get rich
+    - election prediction
+    - sports
+    - movie
+    - trailer
+  embedding_fit_threshold: 0.35   # cosine to niche description; below = off-niche, dropped
+  youtube_category_id: "27"       # Education
+  made_for_kids: false
+
+# ---------------------------------------------------------------------------
+# Languages & markets. English is always the source. "Target region as per language."
+# ---------------------------------------------------------------------------
+languages:
+  source: en
+  dubs: [hi, es, de, fr]
+  markets:
+    en: {regions: [US, GB, IN], relevance_language: en}
+    hi: {regions: [IN], relevance_language: hi}
+    es: {regions: [MX, ES, US], relevance_language: es}
+    de: {regions: [DE, AT], relevance_language: de}
+    fr: {regions: [FR, CA], relevance_language: fr}
+
+# ---------------------------------------------------------------------------
+# Cadence (Q5=A). Hard caps from rule 8 are enforced in code regardless of these values.
+# ---------------------------------------------------------------------------
+cadence:
+  long_form_per_week: 3
+  long_form_days: [mon, wed, fri]
+  shorts_per_day: 1
+  reels_per_day: 1
+  hard_cap_long_form_per_day: 1
+  hard_cap_shorts_per_day: 2
+
+schedule:
+  timezone: "Asia/Kolkata"           # timezone for the pipeline's own jobs
+  trend_research_at: "07:30"         # the ideas card follows as soon as research finishes
+  # One master video serves every language, so the initial publish slot is a compromise:
+  # 19:00 IST = 15:30 CET = 09:30 New York = 07:30 Mexico City. The analytics loop (Phase 3) tunes it.
+  initial_publish_time_utc: "13:30"
+  approval_timeout_hours: 24         # no answer = nothing happens. Never auto-publish.
+
+# ---------------------------------------------------------------------------
+# Long-form format (Q6=A)
+# ---------------------------------------------------------------------------
+long_form:
+  min_minutes: 8
+  max_minutes: 12
+  words_per_minute: 150
+  hook_seconds: 30
+  pattern_interrupt_every_seconds: [60, 90]
+  resolution: [1920, 1080]
+  fps: 30
+  burn_captions: false               # upload SRT instead
+
+# Structures, intro styles and pacings rotate so no two consecutive videos feel alike (rule 3).
+variation:
+  structures:
+    - cold_open_mystery       # open on a puzzling fact, solve it
+    - myth_vs_reality         # 3 common beliefs, each tested against evidence
+    - timeline                # how we got here, era by era
+    - follow_the_money        # trace one unit of money through a system
+    - single_question         # one deceptively simple question, layered answers
+    - case_study              # one company/country/event dissected
+  intro_styles: [question, striking_number, scenario, contradiction, mini_story]
+  pacings: [brisk, measured, building]
+  avoid_repeat_within: 3     # don't reuse the same structure within the last N videos
+
+visual_styles:               # rotated; at least 4 (rule 3)
+  ledger_paper:   {bg: "#F4EFE6", fg: "#1D1D1B", accent: "#C8102E", font: "DejaVuSerif-Bold.ttf", broll_ratio: 0.45, motion: slow_zoom}
+  midnight_chart: {bg: "#0E1525", fg: "#E8EEF7", accent: "#2EC4B6", font: "DejaVuSans-Bold.ttf", broll_ratio: 0.30, motion: pan}
+  bold_block:     {bg: "#FFD23F", fg: "#111111", accent: "#3A86FF", font: "DejaVuSans-Bold.ttf", broll_ratio: 0.40, motion: punch_in}
+  clean_slate:    {bg: "#FFFFFF", fg: "#222831", accent: "#00ADB5", font: "DejaVuSans.ttf", broll_ratio: 0.55, motion: slow_zoom}
+
+# ---------------------------------------------------------------------------
+# Research
+# ---------------------------------------------------------------------------
+research:
+  min_sources: 5
+  min_distinct_domains: 3
+  max_source_chars: 40000
+  # Only these domains count as credible sources. A listed domain also covers its subdomains.
+  credible_domains:
+    - imf.org
+    - worldbank.org
+    - oecd.org
+    - bis.org
+    - federalreserve.gov
+    - stlouisfed.org
+    - newyorkfed.org
+    - bls.gov
+    - bea.gov
+    - census.gov
+    - treasury.gov
+    - ecb.europa.eu
+    - europa.eu
+    - bankofengland.co.uk
+    - ons.gov.uk
+    - rbi.org.in
+    - mospi.gov.in
+    - pib.gov.in
+    - bundesbank.de
+    - destatis.de
+    - banque-france.fr
+    - insee.fr
+    - banxico.org.mx
+    - inegi.org.mx
+    - nber.org
+    - brookings.edu
+    - britannica.com
+    - en.wikipedia.org
+    - reuters.com
+    - apnews.com
+    - bbc.co.uk
+    - bbc.com
+    - economist.com
+    - ft.com
+    - wsj.com
+    - nytimes.com
+    - npr.org
+    - investopedia.com
+    - ourworldindata.org
+    - unctad.org
+    - wto.org
+  web_search_max_uses: 6
+
+# ---------------------------------------------------------------------------
+# Trend research
+# ---------------------------------------------------------------------------
+trends:
+  lookback_days: 7
+  top_n: 10
+  outlier_views_vs_median: 3.0
+  # YouTube search costs 100 quota units per call; most other reads cost 1. Daily quota is 10,000.
+  youtube_daily_unit_budget: 3000
+  max_searches_per_day: 12
+  search_keywords:
+    - how inflation works
+    - why prices rise
+    - interest rates explained
+    - central bank explained
+    - economics explained
+    - how banks make money
+    - business model explained
+    - tariffs explained
+    - recession explained
+    - why is the rupee falling
+    - how the stock market works
+    - national debt explained
+    - "economía explicada"
+    - "inflación explicada"
+    - "Wirtschaft erklärt"
+    - "économie expliquée"
+    - "अर्थव्यवस्था"
+  google_trends_rss_geos: [US, GB, IN, MX, ES, DE, FR]
+  reddit_subreddits: [economics, AskEconomics, explainlikeimfive, IndiaInvestments, finance, business]
+  news_rss:
+    - https://feeds.bbci.co.uk/news/business/rss.xml
+    - https://feeds.npr.org/1017/rss.xml
+    - https://www.economist.com/finance-and-economics/rss.xml
+    - https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms
+  weights:
+    demand: 0.25
+    competition: 0.15
+    recency: 0.15
+    niche_fit: 0.20
+    evergreen: 0.15
+    past_performance: 0.10
+
+# ---------------------------------------------------------------------------
+# Models. Budget Q7=A: Claude only for the quality-critical steps; everything else local.
+# Estimated Claude spend at 3 videos/week: ~USD 8-14/month (see docs/COSTS.md).
+# ---------------------------------------------------------------------------
+llm:
+  monthly_budget_usd: 25
+  claude_hard_stop_usd: 20        # Claude calls refuse to run past this month-to-date spend
+  claude:
+    model: claude-opus-5-5
+    effort_script: high
+    effort_factcheck: high
+    effort_light: low
+    use_server_fallbacks: true    # server-side refusal fallback ("default" routing)
+    price_per_mtok: {input: 4.00, output: 20.00, cache_read: 0.20, cache_write: 5.00}
+    web_search_price_per_1k: 10.00
+  local:
+    base_url: "http://ollama:11434"
+    model: "qwen2.5:7b-instruct"  # Apache-2.0
+  routing:                        # task -> claude | local
+    angles: local
+    shot_list: local
+    script: claude
+    factcheck: claude
+    titles: claude
+    source_discovery: claude
+
+embeddings:
+  backend: sentence_transformers   # sentence_transformers | hashing (tests / no GPU)
+  model: "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"   # Apache-2.0
+  similarity_reject_threshold: 0.85
+  similarity_window: 30
+
+# ---------------------------------------------------------------------------
+# Voice (Phase 1: you record English; the pipeline cleans it)
+# ---------------------------------------------------------------------------
+voice:
+  target_lufs: -14
+  true_peak_db: -1.0
+  highpass_hz: 80
+  noise_reduction_db: 12
+  inbox_dir: "inbox"                # or send the file to the Telegram bot
+  whisper_model: "large-v3"
+  whisper_device: "cuda"
+  whisper_compute_type: "float16"
+
+music:
+  library_dir: "assets/music"       # files listed in assets/music/manifest.yaml only
+  bed_db: -24
+  duck: true
+
+assets:
+  stock_providers: [pexels, pixabay]
+  fonts_dir: "/usr/share/fonts/truetype/dejavu"
+  max_clip_seconds: 8
+
+paths:
+  output_dir: "output"              # output/<video_id>/<lang>/...
+  data_dir: "data"
+
+database:
+  url_env: DATABASE_URL             # default sqlite:///data/pipeline.db
+
+# YPP progress tiers. Verify against YouTube's help page before relying on these (Phase 3).
+ypp:
+  tiers:
+    - name: "Expanded YPP (fan funding)"
+      subs: 500
+      watch_hours_12mo: 3000
+      shorts_views_90d: 3000000
+      public_uploads_90d: 3
+    - name: "Full YPP (ad revenue)"
+      subs: 1000
+      watch_hours_12mo: 4000
+      shorts_views_90d: 10000000
+  # Your brief cites a post-Feb-2027 bar of 1,000 subs + 8,000 h / 20M Shorts views. Not yet verified;
+  # flip this on once YouTube publishes it.
+  future_tier_enabled: false

@@ -1,0 +1,13 @@
+.env
+*.pyc
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+data/
+output/
+inbox/
+secrets/
+assets/music/*
+!assets/music/manifest.example.yaml
+!assets/music/README.md

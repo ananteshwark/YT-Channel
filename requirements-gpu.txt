@@ -1,0 +1,5 @@
+# Runs on the RTX 3090: Whisper transcription and multilingual embeddings.
+faster-whisper>=1.1,<2
+sentence-transformers>=3.0
+nvidia-cublas-cu12
+nvidia-cudnn-cu12>=9,<10

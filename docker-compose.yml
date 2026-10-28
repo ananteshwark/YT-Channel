@@ -1,0 +1,69 @@
+services:
+  # Worker + scheduler: runs queued jobs, daily trend research, approval expiry, inbox scan.
+  pipeline:
+    build: .
+    command: ["python", "-m", "pipeline", "serve"]
+    env_file: .env
+    restart: unless-stopped
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - ./data:/app/data
+      - ./output:/app/output
+      - ./inbox:/app/inbox
+      - ./assets:/app/assets:ro
+      - hf-cache:/home/pipeline/.cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    depends_on: [ollama]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import pipeline.db as d; d.init()"]
+      interval: 5m
+      timeout: 30s
+
+  # Telegram approval bot (long polling; no inbound ports needed).
+  bot:
+    build: .
+    command: ["python", "-m", "pipeline", "bot"]
+    env_file: .env
+    restart: unless-stopped
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - ./data:/app/data
+      - ./output:/app/output
+      - ./inbox:/app/inbox
+
+  # Local LLM for cheap tasks (idea angles). Model: qwen2.5:7b-instruct (Apache-2.0).
+  ollama:
+    image: ollama/ollama:0.12.6
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # Optional: switch from SQLite with `docker compose --profile postgres up -d` and set DATABASE_URL.
+  db:
+    image: postgres:16
+    profiles: [postgres]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pipeline
+      POSTGRES_USER: pipeline
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes:
+      - pg:/var/lib/postgresql/data
+
+volumes:
+  ollama:
+  hf-cache:
+  pg:

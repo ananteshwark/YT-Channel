@@ -1,0 +1,10 @@
+# Copy to manifest.yaml. Only tracks listed here (with a licence) are ever used (rule 4).
+# Download from YouTube Studio > Audio Library; keep the licence text exactly as shown there.
+tracks:
+  - file: "example-calm-ambient.mp3"
+    title: "Example Track"
+    artist: "Example Artist"
+    source: "YouTube Audio Library"
+    source_url: ""
+    license: "YouTube Audio Library: free to use in your videos, no attribution required"
+    attribution_required: false
