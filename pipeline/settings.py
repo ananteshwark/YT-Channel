@@ -95,9 +95,13 @@ def validate(cfg: Cfg) -> list[str]:
         ZoneInfo(cfg["schedule"]["timezone"])
     except (ZoneInfoNotFoundError, ValueError):
         problems.append(f"schedule.timezone {cfg['schedule']['timezone']!r} is not a valid timezone")
+    from pipeline import catalog
+
+    problems += catalog.problems(cfg)
     for task, provider in cfg["llm"]["routing"].items():
-        if provider not in {"claude", "local"}:
-            problems.append(f"llm.routing.{task} must be claude or local")
+        hosted = cfg["llm"].get("hosted", {}).get(provider)
+        if hosted is not None and not hosted.get("model"):
+            problems.append(f"llm.routing.{task} uses {provider}, but llm.hosted.{provider}.model is empty")
     return problems
 
 

@@ -47,9 +47,9 @@ Return empty arrays when there is nothing to flag."""
 def review(video_id: str, script: dict, sources: list[Source]) -> dict:
     content = writer.source_blocks(sources) + [
         {"type": "text", "text": TASK + "\n\nSCRIPT:\n" + json.dumps(script, ensure_ascii=False)}]
-    return llm.claude("factcheck", system=writer.SYSTEM, content=content, schema=FACTCHECK_SCHEMA,
-                      effort=settings.load()["llm"]["claude"]["effort_factcheck"], video_id=video_id,
-                      max_tokens=32000)
+    return llm.complete("factcheck", system=writer.SYSTEM, content=content, schema=FACTCHECK_SCHEMA,
+                        effort=settings.load()["llm"]["claude"]["effort_factcheck"], video_id=video_id,
+                        max_tokens=32000)
 
 
 def assess(video_id: str, script: dict, sources: list[Source]) -> dict:

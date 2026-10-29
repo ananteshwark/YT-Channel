@@ -256,3 +256,47 @@ def test_token_file_is_private(files, tmp_path):
     p = Path(tmp_path / "data" / "settings_ui.token")
     assert p.read_text() == tok and stat.S_IMODE(os.stat(p).st_mode) == 0o600
     assert server.load_or_create_token() == tok
+
+
+# ------------------------------------------------------------------ Cost & providers
+
+def test_providers_tab_shows_costs_presets_and_blocked_options(live):
+    c, _ = live
+    c.req("GET", "/?token=test-token-123456789")
+    _, _, html = c.req("GET", "/?tab=providers")
+    assert "Estimated monthly cost" in html and "Zero cost" in html
+    assert "Chatterbox Multilingual" in html and "not allowed" in html
+    assert 'value="xtts_v2" disabled' in html
+
+
+def test_zero_cost_preset_applies_and_keeps_comments(live, files):
+    c, app = live
+    cfg, _ = files
+    c.req("GET", "/?token=test-token-123456789")
+    status, headers, _ = c.req("POST", "/preset/zero_cost", {"csrf": app.csrf})
+    assert status == 303
+    _, _, html = c.req("GET", headers["Location"])
+    assert "Applied the “Zero cost” preset." in html
+    text = cfg.read_text(encoding="utf-8")
+    assert "script: local" in text and "discovery: [wikipedia, tavily]" in text
+    assert "# Phase 2" in text            # comments survive
+    from pipeline import catalog
+    assert catalog.estimate(settings.read(cfg))["total"] == 0
+
+
+def test_non_commercial_engine_cannot_be_saved(files):
+    form = {f.key: [str(store.display(store.load_doc(), f))] for f in store.FIELDS
+            if f.section == "providers" and f.kind not in {"multi", "bool"}}
+    form["assets.stock_providers"] = ["pexels", "pixabay"]
+    form["phase2.dubbing_engine"] = ["xtts_v2"]
+    r = store.apply_form("providers", form)
+    assert not r.ok and any("monetised channel" in e for e in r.errors)
+
+
+@respx.mock
+def test_openrouter_check_lists_only_free_models(files):
+    store.update_env({"OPENROUTER_API_KEY": "sk-or-abc123"})
+    respx.get("https://openrouter.ai/api/v1/models").mock(return_value=httpx.Response(200, json={
+        "data": [{"id": "big/model"}, {"id": "small/model:free"}]}))
+    r = checks.run("openrouter")
+    assert r["ok"] and "small/model:free" in r["message"] and "big/model," not in r["message"]

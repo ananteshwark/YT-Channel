@@ -25,6 +25,14 @@ Jobs retry with exponential backoff (1, 2, 4… min, max 6 h, 4 attempts) before
 | Saved settings don't take effect | services read settings at start-up | `make restart` |
 | Settings page can't write config.yaml/.env (Docker) | host files not writable by the container user (uid 1000) | `sudo chown 1000 config.yaml .env` |
 | Need an older config or .env | a save went wrong | copies are in `data/backups/` (last 10 of each) |
+| "sources trimmed … to fit the model's context" | a local/hosted model with a small context is writing | fine as is (quotes are still checked against the full source); raise `llm.local.num_ctx` if VRAM allows |
+| "local model ran out of room" | output hit num_ctx / num_predict | raise `llm.local.num_ctx`, or route the script to Claude/Gemini |
+| "model output didn't match the schema" | a smaller model produced malformed JSON | the job retries; if it keeps failing, use `qwen3:14b` or larger, or route that task to Claude |
+| "isn't pulled; run ollama pull" | the chosen local model isn't downloaded | `make pull-models` |
+| "free-tier rate limit reached" | Gemini/OpenRouter/Groq daily or per-minute cap | the job retries with backoff; OpenRouter's cap rises to 1,000/day after a $10 top-up |
+| Openverse stills stop appearing | its anonymous rate limit (low, hourly) | normal; Pexels/Pixabay go first and Openverse is only a fallback |
+| Wikipedia returns 429 | Wikimedia throttling this IP | the pipeline waits and retries once, then moves to the next discovery option |
+| SearXNG test says JSON refused | `json` not in `search.formats` | use the bundled `deploy/searxng/settings.yml` (`make searxng`) |
 | Database locked (SQLite) | heavy concurrent use | move to Postgres: `docker compose --profile postgres up -d db`, set `DATABASE_URL` |
 
 **Re-run one stage by hand:** see the stage table in README; each accepts `--video-id`.

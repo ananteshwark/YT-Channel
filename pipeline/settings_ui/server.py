@@ -219,6 +219,10 @@ def make_handler(app: App):
                 r = store.apply_form(section, form)
                 return self._redirect("/?" + urlencode({"tab": section, "flash": app.flash(_cfg_flash(r))}))
 
+            if path.startswith("/preset/"):
+                r = store.apply_preset(path.removeprefix("/preset/"))
+                return self._redirect("/?" + urlencode({"tab": "providers", "flash": app.flash(_cfg_flash(r))}))
+
             if path == "/save/yaml":
                 r = store.apply_yaml((form.get("yaml") or [""])[0])
                 return self._redirect("/?" + urlencode({"tab": "advanced", "flash": app.flash(_cfg_flash(r))}))

@@ -23,7 +23,7 @@ from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedSeq
 from ruamel.yaml.error import YAMLError
 
-from pipeline import choices, keys, settings
+from pipeline import catalog, choices, keys, settings
 
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 EFFORTS = ["low", "medium", "high", "xhigh", "max"]
@@ -38,7 +38,7 @@ class FieldError(ValueError):
 class Field:
     path: tuple[str, ...]
     label: str
-    kind: str                 # text|textarea|int|float|bool|select|lines|csv|days|multi|time
+    kind: str                 # text|textarea|int|float|bool|select|combo|lines|csv|days|multi|time
     section: str
     help: str = ""
     options: tuple = ()       # select/multi: ((value, label), ...)
@@ -46,6 +46,8 @@ class Field:
     max: float | None = None
     readonly: bool = False
     upper: bool = False       # csv of region codes
+    component: str = ""       # catalog component: options come from pipeline/catalog.py
+    optional: bool = False    # text that may be left empty
 
     @property
     def key(self) -> str:
@@ -70,6 +72,7 @@ SECTIONS = {
     "research": "Research & trends",
     "models": "Models & budget",
     "media": "Voice & media",
+    "providers": "Cost & providers",
 }
 
 FIELDS: list[Field] = _choice_fields() + [
@@ -114,7 +117,6 @@ FIELDS: list[Field] = _choice_fields() + [
     Field(("variation", "avoid_repeat_within"), "Don't reuse a structure within N videos", "int", "content",
           min=1, max=5),
     Field(("assets", "max_clip_seconds"), "Longest single B-roll clip (s)", "int", "content", min=3, max=20),
-    Field(("assets", "stock_providers"), "Stock providers", "multi", "content", options=_opts("pexels", "pixabay")),
     # Research & trends
     Field(("research", "min_sources"), "Minimum sources per video", "int", "research", "At least 5 (rule 2).",
           min=5, max=20),
@@ -154,11 +156,6 @@ FIELDS: list[Field] = _choice_fields() + [
     *[Field(("llm", "claude", "price_per_mtok", p), f"Price per million tokens: {p.replace('_', ' ')} (USD)",
             "float", "models", "Used for spend tracking; update if Anthropic's prices change.", min=0, max=1000)
       for p in ("input", "output", "cache_read", "cache_write")],
-    Field(("llm", "local", "model"), "Local model (Ollama)", "text", "models"),
-    Field(("llm", "local", "base_url"), "Local model URL", "text", "models"),
-    *[Field(("llm", "routing", t), f"Run “{t.replace('_', ' ')}” on", "select", "models",
-            options=(("claude", "Claude"), ("local", "Local model")))
-      for t in ("angles", "script", "factcheck", "titles", "source_discovery")],
     Field(("embeddings", "backend"), "Embeddings backend", "select", "models",
           options=(("sentence_transformers", "Multilingual model on the GPU"), ("hashing", "Hashing (tests only)"))),
     Field(("embeddings", "model"), "Embeddings model", "text", "models"),
@@ -179,6 +176,55 @@ FIELDS: list[Field] = _choice_fields() + [
     Field(("voice", "inbox_dir"), "Recording inbox folder", "text", "media"),
     Field(("music", "bed_db"), "Music bed level (dB)", "float", "media", min=-40, max=-10),
     Field(("music", "duck"), "Duck music under the voice", "bool", "media"),
+]
+def _catalog_opts(component: str) -> tuple:
+    return tuple((o.id, f"{o.name} · {o.cost}" + ("" if o.commercial_ok else " · not allowed: " + o.licence))
+                 for o in catalog.options(component))
+
+
+TASK_LABELS = {"script": "Script writing", "factcheck": "Fact-check", "angles": "Idea angles",
+               "translation": "Translation (Phase 2)"}
+
+FIELDS += [
+    *[Field(("llm", "routing", t), f"{label}: run on", "select", "providers",
+            "Free options are marked. A hosted API needs its key (API keys tab) and a model below."
+            if t == "script" else "", options=_catalog_opts("llm"), component="llm")
+      for t, label in TASK_LABELS.items()],
+    Field(("llm", "local", "heavy_model"), "Local model for scripts / fact-checks", "combo", "providers",
+          "Used when a writing task is routed to the local model. Qwen3 14B fits the 3090 with a 32k context.",
+          options=_catalog_opts("local_model"), component="local_model"),
+    Field(("llm", "local", "model"), "Local model for light tasks", "combo", "providers",
+          options=_catalog_opts("local_model"), component="local_model"),
+    Field(("llm", "local", "num_ctx"), "Local context window (tokens)", "int", "providers",
+          "Bigger keeps more of each source but needs more VRAM. 32768 suits a 14B model on 24 GB.",
+          min=4096, max=262144),
+    Field(("llm", "local", "think"), "Let Qwen3 reason before answering", "bool", "providers",
+          "Better scripts, several times slower."),
+    Field(("llm", "local", "keep_alive"), "Unload the local model after", "text", "providers",
+          "e.g. 5m. Frees the GPU for Whisper between jobs."),
+    Field(("llm", "local", "base_url"), "Local model server URL", "text", "providers"),
+    *[Field(("llm", "hosted", p, "model"), f"{name} model", "text", "providers",
+            hint, optional=True)
+      for p, name, hint in (
+          ("gemini", "Gemini", "Pick from the list the Test button shows (API keys tab)."),
+          ("groq", "Groq", "Pick from the list the Test button shows."),
+          ("openrouter", "OpenRouter", "Use an ID ending in :free to pay nothing."),
+          ("custom", "Custom server", "The model name your server expects."))],
+    Field(("llm", "hosted", "custom", "base_url"), "Custom server URL", "text", "providers",
+          "OpenAI-compatible base URL, e.g. http://localhost:1234/v1 for LM Studio."),
+    Field(("research", "discovery"), "Source discovery, in order", "csv", "providers",
+          "Tried left to right until there are enough credible pages; later ones run only when needed. "
+          "Options: wikipedia, tavily, brave, searxng (free) and claude_web_search (paid).", component="search"),
+    Field(("assets", "stock_providers"), "B-roll providers, in order", "multi", "providers",
+          "Openverse adds free CC0 / public-domain / CC BY stills as a fallback.",
+          options=_catalog_opts("stock"), component="stock"),
+    Field(("phase2", "dubbing_engine"), "Dubbed voices (Phase 2)", "select", "providers",
+          "Chatterbox Multilingual is the free way to use your own cloned voice in all four languages.",
+          options=_catalog_opts("dubbing"), component="dubbing"),
+    Field(("phase2", "translation_engine"), "Translation engine (Phase 2)", "select", "providers",
+          options=_catalog_opts("translation"), component="translation"),
+    Field(("phase2", "thumbnail_engine"), "Thumbnail engine (Phase 2)", "select", "providers",
+          options=_catalog_opts("thumbnails"), component="thumbnails"),
 ]
 BY_KEY = {f.key: f for f in FIELDS}
 
@@ -256,12 +302,19 @@ def parse(f: Field, raw: list[str]) -> Any:
     if f.kind == "select":
         if s not in {v for v, _ in f.options}:
             raise FieldError(f"{f.label}: choose one of the listed options")
+        opt = catalog.get(f.component, s) if f.component else None
+        if opt is not None and not opt.commercial_ok:
+            raise FieldError(f"{f.label}: {opt.name} can't be used on a monetised channel ({opt.licence})")
+        return s
+    if f.kind == "combo":
+        if not re.fullmatch(r"[A-Za-z0-9._:/\-]+", s):
+            raise FieldError(f"{f.label}: use an Ollama model tag such as qwen3:14b")
         return s
     if f.kind == "time":
         if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", s):
             raise FieldError(f"{f.label}: use HH:MM, 24-hour")
         return s
-    if not s and f.kind == "text":
+    if not s and f.kind == "text" and not f.optional:
         raise FieldError(f"{f.label}: can't be empty")
     return s
 
@@ -298,6 +351,29 @@ def apply_form(section: str, form: dict[str, list[str]], path: Path | None = Non
                         res.notes.append(f"{f.label} = {value} also set {'.'.join(p)} to {implied}")
     if res.errors:
         return res
+    return _finish(doc, res, path)
+
+
+def apply_preset(name: str, path: Path | None = None) -> Result:
+    preset = catalog.PRESETS.get(name)
+    res = Result(ok=False)
+    if preset is None:
+        res.errors.append("unknown preset")
+        return res
+    doc = load_doc(path)
+    for p, value in preset["set"].items():
+        parent = doc
+        for part in p[:-1]:
+            if part not in parent:
+                parent[part] = {}
+            parent = parent[part]
+        if to_plain({"v": parent.get(p[-1])})["v"] != value:
+            set_value(doc, p, value)
+            res.changed.append(".".join(p))
+    if not res.changed:
+        res.ok = True
+        return res
+    res.notes.append(f"Applied the “{preset['label']}” preset.")
     return _finish(doc, res, path)
 
 

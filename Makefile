@@ -2,13 +2,15 @@ PY ?= python3
 VENV ?= .venv
 BIN := $(VENV)/bin
 
-.PHONY: help setup setup-docker settings settings-link settings-docker settings-link-docker restart run-daily up down logs test lint dry-run preview status
+.PHONY: pull-models searxng help setup setup-docker settings settings-link settings-docker settings-link-docker restart run-daily up down logs test lint dry-run preview status
 
 help:
 	@echo "make setup        local venv, deps, .env from template, DB, config + key checks"
 	@echo "make setup-docker build images, pull the local model, run the checks in a container"
 	@echo "make settings     settings page for every setting and key (prints the access link)"
 	@echo "make restart      apply saved settings to the running services"
+	@echo "make pull-models  download the local models chosen in config.yaml"
+	@echo "make searxng      start the free self-hosted search engine for source discovery"
 	@echo "make run-daily    trend research now; today's ideas card goes to Telegram"
 	@echo "make up / down    start / stop worker, scheduler, bot and local model (docker compose)"
 	@echo "make dry-run      every stage with fixtures: no paid calls, nothing sent"
@@ -29,7 +31,7 @@ setup-docker:
 	mkdir -p data output inbox
 	docker compose build
 	docker compose up -d ollama
-	docker compose exec ollama ollama pull qwen2.5:7b-instruct
+	$(MAKE) pull-models
 	docker compose run --rm pipeline python -m pipeline setup
 
 settings:
@@ -50,6 +52,18 @@ settings-link-docker:
 
 restart:
 	docker compose up -d --force-recreate pipeline bot
+
+# Pull the local models named in config.yaml (llm.local.model and llm.local.heavy_model).
+pull-models:
+	@for m in $$(docker compose run --rm --no-deps -T pipeline python -c "from pipeline import settings; c=settings.read()['llm']['local']; print(c['model'], c['heavy_model'])"); do \
+		echo "pulling $$m"; docker compose exec ollama ollama pull $$m; done
+
+searxng:
+	@grep -q '^SEARXNG_SECRET=.\+' .env || { grep -q '^SEARXNG_SECRET=' .env \
+		&& sed -i "s/^SEARXNG_SECRET=.*/SEARXNG_SECRET=$$(openssl rand -hex 32)/" .env \
+		|| echo "SEARXNG_SECRET=$$(openssl rand -hex 32)" >> .env; }
+	docker compose --profile searxng up -d searxng
+	@echo "Now set SEARXNG_URL=http://searxng:8080 on the settings page and add searxng to Source discovery."
 
 run-daily:
 	$(BIN)/python -m pipeline run-daily

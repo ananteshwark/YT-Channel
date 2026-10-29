@@ -58,7 +58,8 @@ def write_angles(cands: list[scorer.Candidate]) -> list[scorer.Candidate]:
             c.topic, c.angle = c.headline, "(dry-run: the local model writes a one-line angle here)"
         return cands
     try:
-        result = llm.local("angles", prompt=angle_prompt(cands), schema=ANGLE_SCHEMA)
+        result = llm.complete("angles", system="You plan videos for an explainer channel. Reply with JSON only.",
+                              content=angle_prompt(cands), schema=ANGLE_SCHEMA, effort="low", max_tokens=4000)
     except Exception as exc:  # noqa: BLE001 - fall back to plain headlines
         log.warning("angle writer failed, using headlines: %s", exc)
         for c in cands:

@@ -11,6 +11,7 @@ python-telegram-bot>=22.0,<23
 feedparser>=6.0,<7
 trafilatura>=2.0,<3
 ruamel.yaml>=0.18,<0.20
+jsonschema>=4.20,<5
 numpy>=1.26
 matplotlib>=3.9
 pillow>=10.4

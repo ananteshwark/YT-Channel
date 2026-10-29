@@ -1,8 +1,9 @@
-"""LLM access: Claude for quality-critical steps, a local Ollama model for cheap ones.
+"""LLM access. Each task (script, fact-check, angles, translation) goes to the provider named in
+llm.routing: Claude, a local Ollama model on the 3090, or a free/low-cost OpenAI-compatible API
+(Gemini, Groq, OpenRouter, or your own server). Options and costs: docs/FREE_OPTIONS.md.
 
-Every Claude call is metered into llm_usage and refused once the month-to-date spend
-reaches llm.claude_hard_stop_usd. In dry-run mode, calls return fixtures from
-pipeline/fixtures/<task>.json and cost nothing.
+Every call is logged in llm_usage; Claude calls are refused once the month-to-date spend reaches
+llm.claude_hard_stop_usd. In dry-run mode, calls return fixtures from pipeline/fixtures/<task>.json.
 """
 from __future__ import annotations
 
@@ -154,28 +155,152 @@ def claude(task: str, *, system: str | list, content: list | str, effort: str,
         raise LlmError(f"{task}: response was not valid JSON") from exc
 
 
-def local(task: str, *, prompt: str, schema: dict, video_id: str | None = None, timeout: float = 180) -> Any:
-    """Local Ollama model with JSON-schema constrained output."""
-    if dry_run():
-        return fixture(task)
-    cfg = settings.load()["llm"]["local"]
-    base = os.environ.get("OLLAMA_BASE_URL", cfg["base_url"])
-    resp = httpx.post(f"{base}/api/chat", timeout=timeout, json={
-        "model": cfg["model"],
-        "messages": [{"role": "user", "content": prompt}],
-        "format": schema,
-        "stream": False,
-        "options": {"temperature": 0.4},
-    })
-    resp.raise_for_status()
-    data = resp.json()
-    _record(task, "local", cfg["model"], {"input_tokens": data.get("prompt_eval_count", 0),
-                                          "output_tokens": data.get("eval_count", 0)}, video_id)
-    try:
-        return json.loads(data["message"]["content"])
-    except (KeyError, json.JSONDecodeError) as exc:
-        raise LlmError(f"{task}: local model returned invalid JSON") from exc
+# ------------------------------------------------------------------------------------------
+# Provider routing: every task goes to the provider set in llm.routing (Claude, the local
+# model, or a free/low-cost OpenAI-compatible API). Non-Claude answers are validated against
+# the same JSON schema, so a weaker model can't slip a malformed script past the checks.
+
+HEAVY_TASKS = {"script", "factcheck", "translation"}
+KEY_ENV = {"gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY", "openrouter": "OPENROUTER_API_KEY",
+           "custom": "OPENAI_COMPAT_API_KEY"}
+CHARS_PER_TOKEN = 3.2      # conservative for English prose + JSON
 
 
 def route(task: str) -> str:
     return settings.load()["llm"]["routing"].get(task, "claude")
+
+
+def complete(task: str, *, system: str, content: list | str, schema: dict, effort: str = "medium",
+             video_id: str | None = None, max_tokens: int = 64000) -> dict:
+    """Structured (JSON) completion on whichever provider llm.routing names for this task."""
+    if dry_run():
+        return fixture(task)
+    provider = route(task)
+    if provider == "claude":
+        return claude(task, system=system, content=content, effort=effort, schema=schema, video_id=video_id,
+                      max_tokens=max_tokens)
+    cfg = settings.load()["llm"]
+    if provider == "local":
+        context = cfg["local"]["num_ctx"]
+        out_tokens = min(max_tokens, 12000 if task in HEAVY_TASKS else 2000)
+    else:
+        context = cfg["hosted"][provider]["context_tokens"]
+        out_tokens = min(max_tokens, 16000)
+    user = flatten(content, budget_chars=int((context - out_tokens - 2500) * CHARS_PER_TOKEN), task=task)
+    if provider == "local":
+        result = _ollama(task, system, user, schema, out_tokens, video_id)
+    else:
+        result = _openai_compatible(provider, task, system, user, schema, out_tokens, video_id)
+    validate_output(task, result, schema)
+    return result
+
+
+def flatten(content: list | str, budget_chars: int, task: str = "") -> str:
+    """Claude-style content blocks -> one text prompt. Source documents are trimmed evenly to fit."""
+    if isinstance(content, str):
+        return content
+    docs = [b for b in content if b.get("type") == "document"]
+    texts = [b["text"] for b in content if b.get("type") == "text"]
+    fixed = sum(len(t) for t in texts) + 200 * len(docs)
+    room = max(budget_chars - fixed, 2000 * max(len(docs), 1))
+    total = sum(len(d["source"]["data"]) for d in docs)
+    share = room // max(len(docs), 1)
+    if total > room:
+        log.warning("%s: sources trimmed from %d to ~%d characters to fit the model's context", task, total, room)
+    parts = []
+    for d in docs:
+        data = d["source"]["data"]
+        if total > room and len(data) > share:
+            data = data[:share] + " […]"
+        parts.append(f'<document title="{d.get("title", "")}" {d.get("context", "")}>\n{data}\n</document>')
+    return "\n\n".join(parts + texts)
+
+
+def validate_output(task: str, result: Any, schema: dict) -> None:
+    import jsonschema
+
+    try:
+        jsonschema.validate(result, schema)
+    except jsonschema.ValidationError as exc:
+        where = "/".join(str(p) for p in exc.absolute_path) or "top level"
+        raise LlmError(f"{task}: model output didn't match the schema at {where}: {exc.message[:200]}") from exc
+
+
+def _parse_json(task: str, text: str) -> Any:
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else text
+        text = text.rsplit("```", 1)[0]
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise LlmError(f"{task}: response was not valid JSON") from exc
+
+
+def _ollama(task: str, system: str, user: str, schema: dict, out_tokens: int, video_id: str | None) -> Any:
+    cfg = settings.load()["llm"]["local"]
+    base = os.environ.get("OLLAMA_BASE_URL") or cfg["base_url"]
+    model = cfg["heavy_model"] if task in HEAVY_TASKS else cfg["model"]
+    body: dict[str, Any] = {
+        "model": model,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "format": schema,
+        "stream": False,
+        "keep_alive": cfg.get("keep_alive", "5m"),
+        "options": {"temperature": 0.3, "num_ctx": cfg["num_ctx"], "num_predict": out_tokens},
+    }
+    if cfg.get("think"):
+        body["think"] = True
+    try:
+        resp = httpx.post(f"{base}/api/chat", timeout=1800, json=body)
+    except httpx.HTTPError as exc:
+        raise LlmError(f"{task}: local model server unreachable at {base}: {exc}") from exc
+    if resp.status_code == 404:
+        raise LlmError(f"{task}: model {model} isn't pulled; run `ollama pull {model}`")
+    resp.raise_for_status()
+    data = resp.json()
+    _record(task, "local", model, {"input_tokens": data.get("prompt_eval_count", 0),
+                                   "output_tokens": data.get("eval_count", 0)}, video_id)
+    if data.get("done_reason") == "length":
+        raise LlmError(f"{task}: local model ran out of room (num_ctx/num_predict); raise llm.local.num_ctx")
+    try:
+        return _parse_json(task, data["message"]["content"])
+    except KeyError as exc:
+        raise LlmError(f"{task}: unexpected reply from the local model server") from exc
+
+
+def _openai_compatible(provider: str, task: str, system: str, user: str, schema: dict, out_tokens: int,
+                       video_id: str | None) -> Any:
+    cfg = settings.load()["llm"]["hosted"][provider]
+    key = settings.secret(KEY_ENV[provider], required=provider != "custom") or ""
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    if provider == "openrouter":
+        headers["X-Title"] = "The Why Ledger pipeline"
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    body: dict[str, Any] = {"model": cfg["model"], "messages": messages, "max_tokens": out_tokens, "temperature": 0.3,
+                            "response_format": {"type": "json_schema",
+                                                "json_schema": {"name": task, "schema": schema, "strict": True}}}
+    url = cfg["base_url"].rstrip("/") + "/chat/completions"
+    try:
+        resp = httpx.post(url, headers=headers, json=body, timeout=600)
+        if resp.status_code == 400 and "response_format" in resp.text:
+            # Some models only do JSON mode: ask for the schema in the prompt instead.
+            body["response_format"] = {"type": "json_object"}
+            body["messages"] = messages + [{"role": "user", "content": "Reply with JSON only, matching this JSON "
+                                            "schema exactly:\n" + json.dumps(schema)}]
+            resp = httpx.post(url, headers=headers, json=body, timeout=600)
+    except httpx.HTTPError as exc:
+        raise LlmError(f"{task}: {provider} unreachable: {exc}") from exc
+    if resp.status_code == 429:
+        raise LlmError(f"{task}: {provider} free-tier rate limit reached; will retry later")
+    if resp.status_code >= 400:
+        raise LlmError(f"{task}: {provider} returned {resp.status_code}: {resp.text[:300]}")
+    data = resp.json()
+    usage = data.get("usage") or {}
+    _record(task, provider, data.get("model") or cfg["model"],
+            {"input_tokens": usage.get("prompt_tokens", 0), "output_tokens": usage.get("completion_tokens", 0)},
+            video_id)
+    choice = (data.get("choices") or [{}])[0]
+    if choice.get("finish_reason") == "length":
+        raise LlmError(f"{task}: {provider} output was cut off at max_tokens")
+    return _parse_json(task, (choice.get("message") or {}).get("content") or "")

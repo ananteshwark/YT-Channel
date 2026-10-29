@@ -1,0 +1,12 @@
+# Minimal SearXNG config for the pipeline's source discovery (free, self-hosted).
+# Started with: docker compose --profile searxng up -d searxng   (then set SEARXNG_URL=http://searxng:8080)
+use_default_settings: true
+server:
+  secret_key: "overridden-by-SEARXNG_SECRET"   # the container reads SEARXNG_SECRET from .env
+  limiter: false          # only the pipeline talks to it, inside the compose network
+  image_proxy: false
+search:
+  safe_search: 1
+  formats:
+    - html
+    - json                # the pipeline reads JSON results

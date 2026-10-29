@@ -3,6 +3,7 @@ output/<video_id>/research/ with its URL and retrieval time, and logged in the s
 from __future__ import annotations
 
 import hashlib
+import time
 import urllib.robotparser
 from dataclasses import dataclass
 from urllib.parse import urlparse
@@ -40,11 +41,52 @@ def is_credible(url: str) -> bool:
     return any(host == d or host.endswith("." + d) for d in settings.load()["research"]["credible_domains"])
 
 
+def queries(topic: str, angle: str) -> list[str]:
+    return [topic, f"{topic} data statistics", f"{topic} history explained"]
+
+
 def discover(topic: str, angle: str, video_id: str) -> list[str]:
-    """Ask Claude's web search for authoritative pages; restricted to the credible-domain list."""
+    """Candidate source URLs on credible domains, from the providers in research.discovery, in order.
+    Later (possibly paid) providers run only if the earlier ones didn't find enough."""
     cfg = settings.load()["research"]
     if llm.dry_run():
         return llm.fixture("source_urls")
+    target = cfg["min_sources"] + 5
+    found: list[str] = []
+    with httpx.Client(timeout=30, headers={"User-Agent": UA}) as http:
+        for name in cfg.get("discovery", ["claude_web_search"]):
+            fn = DISCOVERY.get(name)
+            if fn is None:
+                continue
+            try:
+                urls = fn(topic, angle, video_id, http)
+            except MissingKey as exc:
+                log.info("skipping %s: %s", name, exc)
+                continue
+            except (httpx.HTTPError, llm.LlmError, KeyError, ValueError) as exc:
+                log.warning("source discovery via %s failed: %s", name, logs.redact(str(exc)))
+                continue
+            before = len(found)
+            found += [u for u in dict.fromkeys(urls) if is_credible(u) and u not in found]
+            log.info("%s: %s found %d new credible candidates", video_id, name, len(found) - before)
+            if len(found) >= target:
+                break
+    return found
+
+
+class MissingKey(RuntimeError):
+    pass
+
+
+def _need(name: str) -> str:
+    value = settings.secret(name, required=False)
+    if not value:
+        raise MissingKey(f"{name} not set")
+    return value
+
+
+def _claude_web_search(topic: str, angle: str, video_id: str, http: httpx.Client) -> list[str]:
+    cfg = settings.load()["research"]
     prompt = (
         f"Find authoritative, factual sources for an explainer video.\nTopic: {topic}\nAngle: {angle}\n"
         "Prefer primary data (central banks, statistics offices, international organisations), then "
@@ -63,7 +105,76 @@ def discover(topic: str, angle: str, video_id: str) -> list[str]:
             urls += [r.url for r in block.content if getattr(r, "url", None)]
         elif block.type == "text":
             urls += [w.strip("<>()[],.") for w in block.text.split() if w.startswith("http")]
-    return list(dict.fromkeys(u for u in urls if is_credible(u)))
+    return urls
+
+
+WIKI_API = "https://en.wikipedia.org/w/api.php"
+# Wikimedia's User-Agent policy wants a named tool with a contact URL.
+WIKI_UA = "TheWhyLedgerPipeline/1.0 (https://github.com/ananteshwark/YT-Channel)"
+
+
+def _wiki_get(http: httpx.Client, params: dict) -> dict:
+    for attempt in range(2):
+        r = http.get(WIKI_API, params={**params, "format": "json", "maxlag": 5}, headers={"User-Agent": WIKI_UA})
+        if r.status_code == 429 and attempt == 0:
+            time.sleep(min(float(r.headers.get("Retry-After", "5") or 5), 30))
+            continue
+        r.raise_for_status()
+        return r.json()
+    return {}
+
+
+def _wikipedia(topic: str, angle: str, video_id: str, http: httpx.Client) -> list[str]:
+    """Free: the top Wikipedia articles for the topic, plus the external sources they cite."""
+    n = settings.load()["research"].get("discovery_results_per_query", 10)
+    found = _wiki_get(http, {"action": "query", "list": "search", "srsearch": topic, "srlimit": 3})
+    titles = [h["title"] for h in found.get("query", {}).get("search", [])]
+    urls: list[str] = []
+    for title in titles:
+        urls.append("https://en.wikipedia.org/wiki/" + title.replace(" ", "_"))
+        links = _wiki_get(http, {"action": "parse", "page": title, "prop": "externallinks"}).get(
+            "parse", {}).get("externallinks", [])
+        urls += [u for u in links if u.startswith("http") and is_credible(u)][: n * 2]
+    return urls
+
+
+def _tavily(topic: str, angle: str, video_id: str, http: httpx.Client) -> list[str]:
+    key = _need("TAVILY_API_KEY")
+    cfg = settings.load()["research"]
+    urls: list[str] = []
+    for q in queries(topic, angle)[:2]:
+        r = http.post("https://api.tavily.com/search", headers={"Authorization": f"Bearer {key}"},
+                      json={"query": q, "search_depth": "basic", "max_results": cfg.get("discovery_results_per_query", 10),
+                            "include_domains": cfg["credible_domains"]})
+        r.raise_for_status()
+        urls += [x["url"] for x in r.json().get("results", []) if x.get("url")]
+    return urls
+
+
+def _brave(topic: str, angle: str, video_id: str, http: httpx.Client) -> list[str]:
+    key = _need("BRAVE_SEARCH_API_KEY")
+    n = settings.load()["research"].get("discovery_results_per_query", 10)
+    urls: list[str] = []
+    for q in queries(topic, angle):
+        r = http.get("https://api.search.brave.com/res/v1/web/search", params={"q": q, "count": min(n * 2, 20)},
+                     headers={"X-Subscription-Token": key, "Accept": "application/json"})
+        r.raise_for_status()
+        urls += [x["url"] for x in r.json().get("web", {}).get("results", []) if x.get("url")]
+    return urls
+
+
+def _searxng(topic: str, angle: str, video_id: str, http: httpx.Client) -> list[str]:
+    base = _need("SEARXNG_URL").rstrip("/")
+    urls: list[str] = []
+    for q in queries(topic, angle):
+        r = http.get(f"{base}/search", params={"q": q, "format": "json"})
+        r.raise_for_status()
+        urls += [x["url"] for x in r.json().get("results", []) if x.get("url")]
+    return urls
+
+
+DISCOVERY = {"claude_web_search": _claude_web_search, "wikipedia": _wikipedia, "tavily": _tavily,
+             "brave": _brave, "searxng": _searxng}
 
 
 def _robots_ok(url: str, http: httpx.Client) -> bool:

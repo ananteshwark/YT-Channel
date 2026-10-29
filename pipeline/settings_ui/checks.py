@@ -158,10 +158,109 @@ def ollama_check() -> Check:
     except httpx.HTTPError as exc:
         return Check(False, f"Can't reach the local model server at {base}: {exc}")
     names = [m.get("name", "") for m in r.json().get("models", [])]
-    if not any(n == cfg["model"] or n.startswith(cfg["model"] + ":") for n in names):
-        return Check(False, f"Server is up, but {cfg['model']} isn't pulled. Run: "
-                            f"docker compose exec ollama ollama pull {cfg['model']}")
-    return Check(True, f"Local model {cfg['model']} is ready.")
+    wanted = [cfg["model"]]
+    routing = settings.read()["llm"]["routing"]
+    if any(routing.get(t) == "local" for t in ("script", "factcheck", "translation")):
+        wanted.append(cfg["heavy_model"])
+    missing = [m for m in wanted if not any(n == m or n == m + ":latest" for n in names)]
+    if missing:
+        return Check(False, "Server is up, but not pulled yet: " + ", ".join(missing) + ". Run: "
+                     + "; ".join(f"docker compose exec ollama ollama pull {m}" for m in missing))
+    return Check(True, f"Local models ready: {', '.join(wanted)}.")
+
+
+def _hosted_models(provider: str) -> Check:
+    from pipeline.llm import KEY_ENV
+
+    cfg = settings.read()["llm"]["hosted"][provider]
+    key = _env(KEY_ENV[provider])
+    if not key and provider != "custom":
+        return _missing(KEY_ENV[provider])
+    try:
+        r = httpx.get(cfg["base_url"].rstrip("/") + "/models", timeout=TIMEOUT,
+                      headers={"Authorization": f"Bearer {key}"} if key else {})
+    except httpx.HTTPError as exc:
+        return Check(False, f"Can't reach {cfg['base_url']}: {exc}")
+    if r.status_code in (401, 403):
+        return Check(False, f"{provider} rejected the key ({r.status_code}).")
+    if r.status_code >= 400:
+        return Check(False, f"{provider} said {r.status_code}.")
+    ids = [m.get("id", "") for m in r.json().get("data", [])]
+    if provider == "openrouter":
+        ids = [i for i in ids if i.endswith(":free")]
+    ids = [i.removeprefix("models/") for i in ids]
+    chosen = cfg.get("model") or ""
+    head = f"Key works. {'Model ' + chosen + (' is' if chosen in ids else ' is NOT') + ' available. ' if chosen else ''}"
+    sample = ", ".join(sorted(ids)[:25]) + (" …" if len(ids) > 25 else "")
+    return Check(not chosen or chosen in ids, f"{head}{'Free models' if provider == 'openrouter' else 'Models'}: "
+                                              f"{sample or 'none listed'}")
+
+
+def tavily_check() -> Check:
+    key = _env("TAVILY_API_KEY")
+    if not key:
+        return _missing("TAVILY_API_KEY")
+    try:
+        r = httpx.post("https://api.tavily.com/search", headers={"Authorization": f"Bearer {key}"},
+                       json={"query": "what is inflation", "max_results": 1}, timeout=TIMEOUT)
+    except httpx.HTTPError as exc:
+        return Check(False, f"Network error: {exc}")
+    return (Check(True, "Tavily key works (this test used 1 of your 1,000 monthly credits).") if r.status_code == 200
+            else Check(False, f"Tavily said {r.status_code}."))
+
+
+def brave_check() -> Check:
+    key = _env("BRAVE_SEARCH_API_KEY")
+    if not key:
+        return _missing("BRAVE_SEARCH_API_KEY")
+    try:
+        r = httpx.get("https://api.search.brave.com/res/v1/web/search", params={"q": "inflation", "count": 1},
+                      headers={"X-Subscription-Token": key, "Accept": "application/json"}, timeout=TIMEOUT)
+    except httpx.HTTPError as exc:
+        return Check(False, f"Network error: {exc}")
+    return (Check(True, "Brave key works (1 query used).") if r.status_code == 200
+            else Check(False, f"Brave said {r.status_code}: is a plan activated on the key?"))
+
+
+def searxng_check() -> Check:
+    base = _env("SEARXNG_URL")
+    if not base:
+        return _missing("SEARXNG_URL")
+    try:
+        r = httpx.get(base.rstrip("/") + "/search", params={"q": "inflation", "format": "json"}, timeout=TIMEOUT)
+    except httpx.HTTPError as exc:
+        return Check(False, f"Can't reach SearXNG at {base}: {exc}")
+    if r.status_code == 403:
+        return Check(False, "SearXNG refused JSON output: enable `json` under search.formats in its settings.yml.")
+    if r.status_code >= 400:
+        return Check(False, f"SearXNG said {r.status_code}.")
+    return Check(True, f"SearXNG works ({len(r.json().get('results', []))} results for a test query).")
+
+
+def wikipedia_check() -> Check:
+    from pipeline.stages.script.sources import WIKI_API, WIKI_UA
+
+    try:
+        r = httpx.get(WIKI_API, params={"action": "query", "list": "search", "srsearch": "inflation", "srlimit": 1,
+                                        "format": "json"}, headers={"User-Agent": WIKI_UA}, timeout=TIMEOUT)
+    except httpx.HTTPError as exc:
+        return Check(False, f"Network error: {exc}")
+    if r.status_code == 429:
+        return Check(False, "Wikipedia is rate-limiting this machine right now (429); try again in a few minutes.")
+    return Check(r.status_code == 200, "Wikipedia API reachable." if r.status_code == 200
+                 else f"Wikipedia said {r.status_code}.")
+
+
+def openverse_check() -> Check:
+    try:
+        r = httpx.get("https://api.openverse.org/v1/images/", timeout=TIMEOUT,
+                      params={"q": "money", "license": "cc0,pdm,by", "page_size": 1})
+    except httpx.HTTPError as exc:
+        return Check(False, f"Network error: {exc}")
+    if r.status_code == 429:
+        return Check(False, "Openverse's anonymous rate limit is reached for now; it resets within the hour.")
+    return Check(r.status_code == 200, "Openverse reachable (no key needed)." if r.status_code == 200
+                 else f"Openverse said {r.status_code}.")
 
 
 def tools_check() -> Check:
@@ -173,11 +272,17 @@ CHECKS = {
     "anthropic": anthropic_check, "telegram": telegram_check, "telegram_send": telegram_send_test,
     "youtube": youtube_check, "pexels": pexels_check, "pixabay": pixabay_check, "ollama": ollama_check,
     "tools": tools_check,
+    "gemini": lambda: _hosted_models("gemini"), "groq": lambda: _hosted_models("groq"),
+    "openrouter": lambda: _hosted_models("openrouter"), "custom": lambda: _hosted_models("custom"),
+    "tavily": tavily_check, "brave": brave_check, "searxng": searxng_check, "wikipedia": wikipedia_check,
+    "openverse": openverse_check,
 }
 # Which check button sits next to which key.
 KEY_CHECK = {"ANTHROPIC_API_KEY": "anthropic", "TELEGRAM_BOT_TOKEN": "telegram", "TELEGRAM_CHAT_ID": "telegram_send",
              "YOUTUBE_API_KEY": "youtube", "PEXELS_API_KEY": "pexels", "PIXABAY_API_KEY": "pixabay",
-             "OLLAMA_BASE_URL": "ollama"}
+             "OLLAMA_BASE_URL": "ollama", "GEMINI_API_KEY": "gemini", "GROQ_API_KEY": "groq",
+             "OPENROUTER_API_KEY": "openrouter", "OPENAI_COMPAT_API_KEY": "custom", "TAVILY_API_KEY": "tavily",
+             "BRAVE_SEARCH_API_KEY": "brave", "SEARXNG_URL": "searxng"}
 
 
 def run(name: str) -> dict:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 from sqlalchemy import func
@@ -15,7 +16,8 @@ from pipeline.guards import policy
 
 log = logs.get(__name__)
 LICENSES = {"pexels": "Pexels License (free to use, no attribution required)",
-            "pixabay": "Pixabay Content License"}
+            "pixabay": "Pixabay Content License",
+            "openverse": "See the per-image licence"}
 
 
 @dataclass
@@ -27,6 +29,9 @@ class Clip:
     author: str
     duration: float
     width: int
+    kind: str = "video"       # video | image
+    licence: str = ""         # per-item licence (Openverse); empty = the provider's licence
+    attribution: str = ""     # credit line that must appear in the description (CC BY)
 
 
 def _pexels(query: str, http: httpx.Client) -> list[Clip]:
@@ -62,6 +67,36 @@ def _pixabay(query: str, http: httpx.Client) -> list[Clip]:
     return out
 
 
+OPENVERSE_API = "https://api.openverse.org/v1/images/"
+IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
+
+
+def _openverse(query: str, http: httpx.Client) -> list[Clip]:
+    """Free, keyless: CC0 / public-domain / CC BY stills that allow commercial use and modification."""
+    licences = settings.load()["assets"].get("openverse_licences", ["cc0", "pdm", "by"])
+    allowed = {"cc0", "pdm", "by"}
+    licences = [x for x in licences if x in allowed]   # never SA/ND/NC, whatever the config says
+    r = http.get(OPENVERSE_API, params={"q": query, "license": ",".join(licences), "page_size": 20,
+                                        "license_type": "commercial,modification"},
+                 headers={"User-Agent": "TheWhyLedgerPipeline/1.0"})
+    r.raise_for_status()
+    out = []
+    for it in r.json().get("results", []):
+        w, h = it.get("width") or 0, it.get("height") or 0
+        if it.get("mature") or it.get("license") not in licences or w < 1000 or not h or w / h < 1.2:
+            continue
+        version = it.get("license_version") or ""
+        code = it["license"]
+        name = {"cc0": "CC0 1.0", "pdm": "Public Domain Mark"}.get(code, f"CC {code.upper()} {version}".strip())
+        out.append(Clip("openverse", str(it["id"]), it.get("foreign_landing_url") or it.get("url", ""), it["url"],
+                        it.get("creator") or "", 0.0, w, kind="image", licence=name,
+                        attribution=it.get("attribution") or ""))
+    return out
+
+
+PROVIDERS = {"pexels": _pexels, "pixabay": _pixabay, "openverse": _openverse}
+
+
 def recently_used(video_id: str, lookback_videos: int = 10) -> set[tuple[str, str]]:
     with db.session() as s:
         recent_vids = [r[0] for r in s.execute(
@@ -92,21 +127,33 @@ def fetch(query: str, seconds: float, video_id: str, used: set[tuple[str, str]],
     if llm.dry_run():
         return placeholder(query, seconds, cache_dir / f"ph-{_key(query, seconds)}.mp4"), None
     with httpx.Client(timeout=60) as http:
-        candidates: list[Clip] = []
+        # Providers in order; the next one is asked only if this one has nothing unused.
+        # (Openverse's anonymous rate limit is low, so keep it last as a fallback.)
+        fresh: list[Clip] = []
         for provider in settings.load()["assets"]["stock_providers"]:
+            fn = PROVIDERS.get(provider)
+            if fn is None:
+                continue
             try:
-                candidates += _pexels(query, http) if provider == "pexels" else _pixabay(query, http)
+                fresh = [c for c in fn(query, http) if (c.provider, c.provider_id) not in used]
             except httpx.HTTPError as exc:
-                log.info("%s search failed for %r: %s", provider, query, exc)
-        fresh = [c for c in candidates if (c.provider, c.provider_id) not in used]
+                log.warning("%s search failed for %r: %s", provider, query, exc)
+                continue
+            if fresh:
+                break
         if not fresh:
             log.warning("no unused stock for %r; using a placeholder card", query)
             return placeholder(query, seconds, cache_dir / f"ph-{_key(query, seconds)}.mp4"), None
-        # Prefer clips long enough to avoid looping, then closest to 1080p.
-        clip = sorted(fresh, key=lambda c: (c.duration < seconds, abs(c.width - 1920)))[0]
-        dst = cache_dir / f"{clip.provider}-{clip.provider_id}.mp4"
+        # Prefer video, then clips long enough to avoid looping, then closest to 1080p.
+        clip = sorted(fresh, key=lambda c: (c.kind != "video", c.duration < seconds, abs(c.width - 1920)))[0]
+        suffix = ".mp4"
+        if clip.kind == "image":
+            ext = Path(urlparse(clip.download).path).suffix.lower()
+            suffix = ext if ext in IMAGE_SUFFIXES else ".jpg"
+        dst = cache_dir / f"{clip.provider}-{clip.provider_id}{suffix}"
         if not dst.exists():
-            with http.stream("GET", clip.download, follow_redirects=True) as r:
+            with http.stream("GET", clip.download, follow_redirects=True,
+                             headers={"User-Agent": "TheWhyLedgerPipeline/1.0"}) as r:
                 r.raise_for_status()
                 with open(dst, "wb") as fh:
                     for chunk in r.iter_bytes():
@@ -114,5 +161,6 @@ def fetch(query: str, seconds: float, video_id: str, used: set[tuple[str, str]],
     used.add((clip.provider, clip.provider_id))
     with db.session() as s:
         s.add(Asset(video_id=video_id, provider=clip.provider, provider_id=clip.provider_id, url=clip.url,
-                    author=clip.author, license=LICENSES[clip.provider], local_path=str(dst)))
+                    author=clip.author, license=clip.licence or LICENSES[clip.provider],
+                    attribution=clip.attribution, local_path=str(dst)))
     return dst, clip

@@ -34,6 +34,12 @@ def cmd_setup() -> int:
         print(f"! open decision ({d['id']}, blocks phase {d['blocks_phase']}): {d['summary']}")
     for c in choices.conflicts(cfg["choices"]):
         print(f"! choice conflict: {c}")
+    from pipeline import catalog
+
+    est = catalog.estimate(cfg)
+    extra = " + voice actors" if est["has_unknown"] else ""
+    print(f"· estimated tool cost: ${est['total']:.2f}/month{extra} at {est['videos_per_month']} videos "
+          f"(budget ${cfg['llm']['monthly_budget_usd']:g}; free options: docs/FREE_OPTIONS.md)")
     for name in REQUIRED_PHASE1:
         present = bool(os.environ.get(name))
         ok &= present

@@ -61,7 +61,8 @@ make run-daily        # optional: get today's ideas now instead of waiting for 0
 | Schedule & cadence | timezone, research and publish times, approval timeout, videos per week, Shorts/Reels per day |
 | Content format | length, speaking pace, hook timing, B-roll clip length, stock providers |
 | Research & trends | source rules, credible domains, keywords, feeds, YouTube quota, scoring weights |
-| Models & budget | Claude model and effort per task, spend cap, local model, routing, similarity threshold |
+| Models & budget | Claude model and effort, spend cap and prices, embeddings, similarity threshold |
+| Cost & providers | **free and low-cost options for every step**: live monthly cost estimate, one-click Zero cost / Hybrid / Best quality presets, model routing per task (Claude, local Qwen3, Gemini, Groq, OpenRouter, any OpenAI-compatible server), source discovery chain, B-roll providers, Phase 2 engines, and a table of every option with its licence |
 | Voice & media | loudness, noise reduction, Whisper, music level |
 | Advanced (YAML) | the whole `config.yaml`, including visual styles |
 | Status & tests | missing keys, conflicts, spend, and one-click connection tests |
@@ -96,6 +97,7 @@ config.yaml              your choices + every tunable
 pipeline/
   settings.py logs.py    config loading, secret-redacting logs
   keys.py choices.py     registry of every .env key; the Q1–Q11 questions, their effects and conflicts
+  catalog.py             every free/low-cost tool and model: cost, licence, presets, monthly estimate
   settings_ui/           local settings page (store, connection checks, server, page)
   db.py jobqueue.py      SQLite/Postgres models, durable retrying job queue
   llm.py                 Claude (metered, monthly hard stop) + local Ollama
@@ -105,7 +107,7 @@ pipeline/
   stages/approval/       approval state machine, Telegram cards, bot
   stages/script/         sources, writer, fact-checker, variation rotation
   stages/voice/          cleaning, Whisper, SRT, alignment
-  stages/visuals/        stock (Pexels/Pixabay), charts, kinetic text, shot list
+  stages/visuals/        stock (Pexels/Pixabay/Openverse), charts, kinetic text, shot list
   stages/edit/           assembly, music mix, master + preview
   orchestrator.py        worker + APScheduler
 output/<video_id>/en/    script.vN.json, claims.vN.json, voice.wav, captions.en.srt, master.mp4, preview.mp4, licenses.json
@@ -134,3 +136,4 @@ output/<video_id>/research/  S1.txt … the stored sources
 - [docs/RUNBOOK.md](docs/RUNBOOK.md): what to do when something fails
 - [docs/DECISIONS.md](docs/DECISIONS.md): open decisions and assumptions
 - [docs/COSTS.md](docs/COSTS.md): where the monthly budget goes
+- [docs/FREE_OPTIONS.md](docs/FREE_OPTIONS.md): free and low-cost alternatives for every step, and the presets

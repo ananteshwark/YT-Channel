@@ -127,8 +127,8 @@ def write(video_id: str, topic: str, angle: str, variation: dict, sources: list[
           previous: dict | None = None, feedback: list[str] | None = None) -> dict:
     content = source_blocks(sources) + [
         {"type": "text", "text": instructions(topic, angle, variation, notes, previous, feedback)}]
-    return llm.claude("script", system=SYSTEM, content=content, schema=SCRIPT_SCHEMA,
-                      effort=settings.load()["llm"]["claude"]["effort_script"], video_id=video_id)
+    return llm.complete("script", system=SYSTEM, content=content, schema=SCRIPT_SCHEMA,
+                        effort=settings.load()["llm"]["claude"]["effort_script"], video_id=video_id)
 
 
 def narration(script: dict) -> str:

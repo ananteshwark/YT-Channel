@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from html import escape
 
-from pipeline import choices, keys
+from pipeline import catalog, choices, keys
 from pipeline.settings_ui import checks, store
 
 CSS = """
@@ -25,6 +25,7 @@ nav a{display:block;padding:8px 12px;border-radius:8px;color:var(--ink);text-dec
 nav a[aria-current=page]{background:var(--panel);box-shadow:inset 3px 0 0 var(--accent);font-weight:600}
 nav a:hover{background:var(--panel)}
 nav .count{float:right;font-size:12px;color:var(--err);font-weight:600}
+main{min-width:0}
 section.tab{display:none}section.tab.active{display:block}
 .no-js section.tab{display:block}
 h2{font-size:18px;margin:0 0 4px}
@@ -57,6 +58,18 @@ button.primary{background:var(--accent);border-color:var(--accent);color:var(--a
 .result{font-size:13px;margin-top:4px}.result.ok{color:var(--ok)}.result.err{color:var(--err)}
 .chats button{margin:4px 6px 0 0}
 .row.test{margin:6px 0}
+.table{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-top:1px solid var(--line);vertical-align:top}
+thead th{border-top:0;color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th.over{color:var(--err)}
+tr.blocked td{opacity:.6}
+details{border-top:1px solid var(--line);padding:8px 0}
+details:first-of-type{border-top:0}
+summary{cursor:pointer;font-weight:600;padding:4px 0}
+form.preset{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}
+form.preset:first-of-type{border-top:0}
 dl.status{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}
 dl.status dt{color:var(--muted)}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;background:var(--bg);padding:1px 5px;border-radius:5px}
@@ -131,9 +144,17 @@ def field_html(doc, f: store.Field) -> str:
     name = _e(f.key)
     dis = " disabled" if f.readonly else ""
     if f.kind == "select":
-        opts = "".join(f'<option value="{_e(v)}"{" selected" if str(value) == v else ""}>{_e(lbl)}</option>'
+        def blocked(v: str) -> str:
+            opt = catalog.get(f.component, v) if f.component else None
+            return " disabled" if opt is not None and not opt.commercial_ok else ""
+
+        opts = "".join(f'<option value="{_e(v)}"{" selected" if str(value) == v else ""}{blocked(v)}>{_e(lbl)}</option>'
                        for v, lbl in f.options)
         ctl = f'<select id="{fid}" name="{name}"{dis}>{opts}</select>'
+    elif f.kind == "combo":
+        dl = "".join(f'<option value="{_e(v)}">{_e(lbl)}</option>' for v, lbl in f.options)
+        ctl = (f'<input type="text" id="{fid}" name="{name}" value="{_e(value)}" list="{fid}-list" spellcheck="false"{dis}>'
+               f'<datalist id="{fid}-list">{dl}</datalist>')
     elif f.kind in {"textarea", "lines"}:
         rows = 4 if f.kind == "textarea" else min(14, max(4, str(value).count("\n") + 2))
         ctl = f'<textarea id="{fid}" name="{name}" rows="{rows}"{dis}>{_e(value)}</textarea>'
@@ -235,9 +256,57 @@ def status_tab(cfg: dict, env: dict[str, str], spend: str) -> str:
             "<code>docker compose up -d --force-recreate pipeline bot</code>).</p></div>")
 
 
+def _option_row(o) -> str:
+    badges = ""
+    if o.recommended:
+        badges += ' <span class="badge">recommended</span>'
+    if o.status == "phase2":
+        badges += ' <span class="badge">Phase 2</span>'
+    if not o.commercial_ok:
+        badges += ' <span class="badge req">not allowed</span>'
+    parts = [f"<code>{_e(o.key)}</code>"] if o.key else []
+    if o.url:
+        parts.append(f'<a href="{_e(o.url)}" target="_blank" rel="noopener noreferrer">site ↗</a>')
+    key = " · ".join(parts) or "—"
+    cls = ' class="blocked"' if not o.commercial_ok else ""
+    return (f"<tr{cls}><td><strong>{_e(o.name)}</strong>{badges}<div class=help>{_e(o.notes)}</div></td>"
+            f"<td>{_e(o.cost)}</td><td>{_e(o.licence)}</td><td>{key}</td></tr>")
+
+
+def providers_tab(doc, cfg: dict, csrf: str) -> str:
+    est = catalog.estimate(cfg)
+    rows = "".join(
+        f"<tr><td>{_e(c)}</td><td>{_e(choice)}</td><td class=num>"
+        f"{'—' if usd is None else ('free' if usd == 0 else f'${usd:,.2f}')}</td><td class=help>{_e(note)}</td></tr>"
+        for c, choice, usd, note in est["rows"])
+    total = f"${est['total']:,.2f}" + (" + voice actors" if est["has_unknown"] else "")
+    budget = cfg["llm"]["monthly_budget_usd"]
+    over = est["total"] > budget or est["has_unknown"]
+    cost = (f'<div class="card"><h3>Estimated monthly cost</h3><p class="help">At {est["videos_per_month"]} videos a month, '
+            f'with the settings below. Budget: ${budget:g}.</p><div class="table"><table><thead><tr><th>Step</th>'
+            f'<th>Using</th><th class=num>Per month</th><th></th></tr></thead><tbody>{rows}</tbody><tfoot><tr>'
+            f'<th colspan=2>Total</th><th class="num{" over" if over else ""}">{_e(total)}</th><th></th></tr></tfoot>'
+            "</table></div></div>")
+    presets = "".join(
+        f'<form method="post" action="/preset/{name}" class="preset"><input type="hidden" name="csrf" value="{csrf}">'
+        f'<div><strong>{_e(p["label"])}</strong><div class="help">{_e(p["summary"])}</div></div>'
+        f'<button type="submit">Apply</button></form>' for name, p in catalog.PRESETS.items())
+    presets = (f'<div class="card"><h3>One-click presets</h3>{presets}<p class="help">A preset only changes the '
+               "provider settings below; review them, then press Save if you tweak anything.</p></div>")
+    groups = []
+    for comp, title in catalog.COMPONENTS.items():
+        items = "".join(_option_row(o) for o in catalog.options(comp))
+        groups.append(f"<details><summary>{_e(title)}</summary><div class=table><table><thead><tr><th>Option</th>"
+                      f"<th>Cost</th><th>Licence</th><th>Key</th></tr></thead><tbody>{items}</tbody></table></div></details>")
+    cat = (f'<div class="card"><h3>Every option, with cost and licence</h3>{"".join(groups)}'
+           '<p class="help">Options marked “not allowed” have non-commercial licences, which a monetised channel '
+           "can't use. They can't be selected.</p></div>")
+    return cost + presets + section_form(doc, "providers", csrf) + cat
+
+
 NAV = [("keys", "API keys"), ("choices", "Your choices"), ("channel", "Channel & niche"),
        ("schedule", "Schedule & cadence"), ("content", "Content format"), ("research", "Research & trends"),
-       ("models", "Models & budget"), ("media", "Voice & media"), ("advanced", "Advanced (YAML)"),
+       ("models", "Models & budget"), ("providers", "Cost & providers"), ("media", "Voice & media"), ("advanced", "Advanced (YAML)"),
        ("status", "Status & tests")]
 
 
@@ -267,6 +336,8 @@ def render(*, doc, cfg: dict, env: dict[str, str], raw_yaml: str, csrf: str, non
                      section_form(doc, "research", csrf)),
         "models": ("Models & budget", "Which model does what, and the spending limits.", section_form(doc, "models", csrf)),
         "media": ("Voice & media", "Audio clean-up, transcription and music.", section_form(doc, "media", csrf)),
+        "providers": ("Cost & providers", "Free and low-cost alternatives for every step, what they cost, and "
+                      "whether their licence allows a monetised channel.", providers_tab(doc, cfg, csrf)),
         "advanced": ("Advanced: config.yaml", "Every setting, including visual styles and variation lists. "
                      "Validated before saving; comments are kept.",
                      f'<form method="post" action="/save/yaml"><input type="hidden" name="csrf" value="{csrf}">'
