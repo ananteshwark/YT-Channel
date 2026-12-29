@@ -21,8 +21,8 @@ class Key:
 
 
 KEYS: tuple[Key, ...] = (
-    Key("ANTHROPIC_API_KEY", "Anthropic API key", "Claude", 1, True, True,
-        "Source search, script writing and fact-checking.", "https://console.anthropic.com/settings/keys",
+    Key("ANTHROPIC_API_KEY", "Anthropic API key", "Claude", 1, True, False,
+        "Optional. Needed only when a Claude provider is selected.", "https://console.anthropic.com/settings/keys",
         r"^sk-ant-[A-Za-z0-9_\-]{20,}$"),
     Key("TELEGRAM_BOT_TOKEN", "Telegram bot token", "Telegram", 1, True, True,
         "Create a bot with @BotFather and paste the token it gives you.", "https://t.me/BotFather",
@@ -66,7 +66,7 @@ KEYS: tuple[Key, ...] = (
         "Only if you run the optional Postgres service.", "", "", "change-me"),
     Key("OLLAMA_BASE_URL", "Local model server URL", "Infrastructure", 0, False, False,
         "Inside docker compose this is http://ollama:11434; on the host, http://localhost:11434.",
-        "", r"^https?://", "http://ollama:11434"),
+        "", r"^https?://", "http://localhost:11434"),
     Key("YOUTUBE_CLIENT_ID", "YouTube OAuth client ID", "YouTube publishing", 2, False, False,
         "Desktop OAuth client in the same Google project (Phase 2 uploads).",
         "https://console.cloud.google.com/apis/credentials", r"\.apps\.googleusercontent\.com$"),

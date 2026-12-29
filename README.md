@@ -36,6 +36,19 @@ A self-hosted pipeline for **The Why Ledger** (@TheWhyLedgerIn), a money & econo
        Telegram: preview + 5 titles + 3 thumbnail concepts ─► you pick and approve
 ```
 
+## Local language models
+
+The default routes for ideas, scripts, fact-checking and translation use Ollama. Source discovery uses Wikipedia and optionally a configured SearXNG server. An Anthropic key is only needed if you select a Claude route or Claude web search. YouTube and Telegram still require their own credentials for their respective features.
+
+On Windows, install and start Ollama, then run these commands in the repo folder to download the configured models.
+
+```powershell
+ollama pull qwen2.5:7b-instruct
+ollama pull qwen3:14b
+```
+
+The host uses `OLLAMA_BASE_URL=http://localhost:11434` in `.env`. Docker Compose supplies `http://ollama:11434` to its containers. Change the model names under **Cost & providers** in the settings page if needed. Run `python -m pipeline setup` to check the configuration and model availability.
+
 ## Quick start (on the 3090 box)
 
 ```bash

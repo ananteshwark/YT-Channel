@@ -2,6 +2,7 @@
 and uses the values saved in .env, never the unsaved form."""
 from __future__ import annotations
 
+import os
 import shutil
 from dataclasses import dataclass
 
@@ -151,7 +152,7 @@ def pixabay_check() -> Check:
 
 def ollama_check() -> Check:
     cfg = settings.read()["llm"]["local"]
-    base = _env("OLLAMA_BASE_URL") or cfg["base_url"]
+    base = os.environ.get("OLLAMA_BASE_URL") or _env("OLLAMA_BASE_URL") or cfg["base_url"]
     try:
         r = httpx.get(f"{base}/api/tags", timeout=TIMEOUT)
         r.raise_for_status()

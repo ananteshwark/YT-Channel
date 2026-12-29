@@ -207,7 +207,7 @@ research:
   # Where candidate sources come from, tried in order until there are enough credible pages.
   # Free: wikipedia, tavily (free key), brave (monthly credit), searxng (self-hosted). Paid: claude_web_search.
   # The options and their costs are listed on the settings page (Cost & providers) and in docs/FREE_OPTIONS.md.
-  discovery: [claude_web_search, wikipedia]
+  discovery: [wikipedia, searxng]
   discovery_results_per_query: 10
 
 # ---------------------------------------------------------------------------
@@ -254,8 +254,7 @@ trends:
     past_performance: 0.10
 
 # ---------------------------------------------------------------------------
-# Models. Budget Q7=A: Claude only for the quality-critical steps; everything else local.
-# Estimated Claude spend at 3 videos/week: ~USD 8-14/month (see docs/COSTS.md).
+# Models. All writing tasks use Ollama by default. Hosted providers remain available as options.
 # ---------------------------------------------------------------------------
 llm:
   monthly_budget_usd: 25
@@ -269,7 +268,7 @@ llm:
     price_per_mtok: {input: 4.00, output: 20.00, cache_read: 0.20, cache_write: 5.00}
     web_search_price_per_1k: 10.00
   local:                          # Ollama on the 3090. Free; see docs/FREE_OPTIONS.md for models and licences.
-    base_url: "http://ollama:11434"
+    base_url: "http://localhost:11434"  # Docker Compose overrides this with the service URL.
     model: "qwen2.5:7b-instruct"  # light tasks (idea angles). Apache-2.0
     heavy_model: "qwen3:14b"      # script / fact-check / translation when routed to local. Apache-2.0
     num_ctx: 32768                # context window; sources are trimmed to fit
@@ -282,9 +281,9 @@ llm:
     custom:     {base_url: "http://localhost:1234/v1", model: "", context_tokens: 32768}
   routing:                        # task -> claude | local | gemini | groq | openrouter | custom
     angles: local
-    script: claude
-    factcheck: claude
-    translation: claude           # Phase 2
+    script: local
+    factcheck: local
+    translation: local            # Phase 2
 
 embeddings:
   backend: sentence_transformers   # sentence_transformers | hashing (tests / no GPU)

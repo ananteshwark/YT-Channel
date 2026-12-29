@@ -167,7 +167,7 @@ CHARS_PER_TOKEN = 3.2      # conservative for English prose + JSON
 
 
 def route(task: str) -> str:
-    return settings.load()["llm"]["routing"].get(task, "claude")
+    return settings.load()["llm"]["routing"].get(task, "local")
 
 
 def complete(task: str, *, system: str, content: list | str, schema: dict, effort: str = "medium",
@@ -239,7 +239,7 @@ def _parse_json(task: str, text: str) -> Any:
 
 def _ollama(task: str, system: str, user: str, schema: dict, out_tokens: int, video_id: str | None) -> Any:
     cfg = settings.load()["llm"]["local"]
-    base = os.environ.get("OLLAMA_BASE_URL") or cfg["base_url"]
+    base = (os.environ.get("OLLAMA_BASE_URL") or cfg["base_url"]).rstrip("/")
     model = cfg["heavy_model"] if task in HEAVY_TASKS else cfg["model"]
     body: dict[str, Any] = {
         "model": model,
@@ -249,15 +249,16 @@ def _ollama(task: str, system: str, user: str, schema: dict, out_tokens: int, vi
         "keep_alive": cfg.get("keep_alive", "5m"),
         "options": {"temperature": 0.3, "num_ctx": cfg["num_ctx"], "num_predict": out_tokens},
     }
-    if cfg.get("think"):
-        body["think"] = True
+    if cfg.get("think") or model.lower().startswith("qwen3"):
+        body["think"] = bool(cfg.get("think"))
     try:
         resp = httpx.post(f"{base}/api/chat", timeout=1800, json=body)
     except httpx.HTTPError as exc:
         raise LlmError(f"{task}: local model server unreachable at {base}: {exc}") from exc
     if resp.status_code == 404:
         raise LlmError(f"{task}: model {model} isn't pulled; run `ollama pull {model}`")
-    resp.raise_for_status()
+    if resp.is_error:
+        raise LlmError(f"{task}: local model server returned {resp.status_code}: {resp.text[:300]}")
     data = resp.json()
     _record(task, "local", model, {"input_tokens": data.get("prompt_eval_count", 0),
                                    "output_tokens": data.get("eval_count", 0)}, video_id)

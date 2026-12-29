@@ -40,13 +40,24 @@ def cmd_setup() -> int:
     extra = " + voice actors" if est["has_unknown"] else ""
     print(f"· estimated tool cost: ${est['total']:.2f}/month{extra} at {est['videos_per_month']} videos "
           f"(budget ${cfg['llm']['monthly_budget_usd']:g}; free options: docs/FREE_OPTIONS.md)")
-    for name in REQUIRED_PHASE1:
+    required = set(REQUIRED_PHASE1)
+    if "claude" in cfg["llm"]["routing"].values() or "claude_web_search" in cfg["research"]["discovery"]:
+        required.add("ANTHROPIC_API_KEY")
+    for name in sorted(required):
         present = bool(os.environ.get(name))
         ok &= present
         print(f"{'✔' if present else '✘'} {name} {'set' if present else 'MISSING (see .env.example)'}")
     for name in OPTIONAL_PHASE1:
+        if name in required:
+            continue
         present = bool(os.environ.get(name))
-        print(f"{'✔' if present else '·'} {name} {'set' if present else 'not set: placeholder cards replace B-roll'}")
+        print(f"{'✔' if present else '·'} {name} {'set' if present else 'not set (optional)'}")
+    if "local" in cfg["llm"]["routing"].values():
+        from pipeline.settings_ui.checks import ollama_check
+
+        local = ollama_check()
+        ok &= local.ok
+        print(f"{'✔' if local.ok else '✘'} {local.message}")
     for tool in ("ffmpeg", "ffprobe"):
         found = shutil.which(tool)
         ok &= bool(found)

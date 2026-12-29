@@ -4,6 +4,8 @@ services:
     build: .
     command: ["python", "-m", "pipeline", "serve"]
     env_file: .env
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
     restart: unless-stopped
     volumes:
       - ./config.yaml:/app/config.yaml:ro
@@ -43,6 +45,8 @@ services:
     build: .
     command: ["python", "-m", "pipeline", "settings-ui", "--host", "0.0.0.0", "--port", "8787"]
     restart: unless-stopped
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
     ports:
       - "127.0.0.1:8787:8787"
     volumes:
