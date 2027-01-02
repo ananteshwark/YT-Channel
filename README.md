@@ -55,6 +55,19 @@ ollama pull qwen3:14b
 
 The host uses `OLLAMA_BASE_URL=http://localhost:11434` in `.env`. Docker Compose supplies `http://ollama:11434` to its containers. Change the model names under **Cost & providers** in the settings page if needed. Run `python -m pipeline setup` to check the configuration and model availability.
 
+### Dedicated NVIDIA Ollama on Windows
+
+For a Windows laptop with both integrated graphics and an NVIDIA GPU, set these two entries in the app's local `.env` and restart the worker.
+
+```dotenv
+OLLAMA_BASE_URL=http://127.0.0.1:11435
+PIPELINE_NVIDIA_OLLAMA=1
+```
+
+On the first local model request the app starts a loopback-only Ollama server if needed. It selects CUDA device 0 and excludes ROCm and Vulkan in that process. The desktop Ollama service on port 11434 keeps its own configuration. Install Ollama on PATH and pull both models first. Check the processor column with `$env:OLLAMA_HOST='127.0.0.1:11435'` followed by `ollama ps` in a separate PowerShell window during generation.
+
+Ollama replies stream into the app. Only a complete response goes to JSON validation. The default inactivity timeout is 3600 seconds and can be changed with `llm.local.read_timeout_seconds` in config.yaml.
+
 ## Local media processing
 
 Install FFmpeg with ffprobe and drawtext, then run `python -m pip install -r requirements-gpu.txt` in the application environment. On Windows the worker loads the NVIDIA runtime libraries from that environment. Whisper large-v3 uses CUDA and float16 for captions. The first run downloads the model. Audio cleanup, mixing and AAC encoding run on the CPU.

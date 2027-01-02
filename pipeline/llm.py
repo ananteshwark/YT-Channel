@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -237,37 +240,83 @@ def _parse_json(task: str, text: str) -> Any:
         raise LlmError(f"{task}: response was not valid JSON") from exc
 
 
+def _ensure_nvidia_server(base: str) -> None:
+    """Start the optional Windows loopback instance without changing desktop Ollama."""
+    if (os.name != "nt" or base != "http://127.0.0.1:11435"
+            or os.environ.get("PIPELINE_NVIDIA_OLLAMA") != "1"):
+        return
+    with httpx.Client(timeout=3, trust_env=False) as client:
+        try:
+            client.get(base + "/api/version").raise_for_status()
+            return
+        except httpx.ConnectError:
+            pass
+        exe = shutil.which("ollama.exe")
+        if not exe:
+            raise LlmError("Cannot find ollama.exe on PATH")
+        env = dict(os.environ, OLLAMA_HOST="127.0.0.1:11435", CUDA_VISIBLE_DEVICES="0",
+                   HIP_VISIBLE_DEVICES="-1", ROCR_VISIBLE_DEVICES="-1", OLLAMA_VULKAN="0")
+        for key in settings.SECRET_NAMES:
+            env.pop(key, None)
+        server = subprocess.Popen([exe, "serve"], env=env, creationflags=subprocess.CREATE_NO_WINDOW,
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(60):
+            time.sleep(0.5)
+            try:
+                client.get(base + "/api/version").raise_for_status()
+                return
+            except httpx.ConnectError:
+                if server.poll() is not None:
+                    break
+        raise LlmError("Dedicated NVIDIA Ollama server did not start on port 11435")
+
+
 def _ollama(task: str, system: str, user: str, schema: dict, out_tokens: int, video_id: str | None) -> Any:
     cfg = settings.load()["llm"]["local"]
     base = (os.environ.get("OLLAMA_BASE_URL") or cfg["base_url"]).rstrip("/")
+    _ensure_nvidia_server(base)
     model = cfg["heavy_model"] if task in HEAVY_TASKS else cfg["model"]
     body: dict[str, Any] = {
         "model": model,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "format": schema,
-        "stream": False,
+        "stream": True,
         "keep_alive": cfg.get("keep_alive", "5m"),
         "options": {"temperature": 0.3, "num_ctx": cfg["num_ctx"], "num_predict": out_tokens},
     }
     if cfg.get("think") or model.lower().startswith("qwen3"):
         body["think"] = bool(cfg.get("think"))
+    # HTTPX read timeout applies to inactivity between chunks, not total generation time.
+    timeout = httpx.Timeout(60, connect=15, read=float(cfg.get("read_timeout_seconds", 3600)))
+    parts = []
     try:
-        resp = httpx.post(f"{base}/api/chat", timeout=1800, json=body)
+        with httpx.stream("POST", f"{base}/api/chat", timeout=timeout, json=body) as resp:
+            if resp.status_code == 404:
+                raise LlmError(f"{task}: model {model} isn't pulled; run `ollama pull {model}`")
+            if resp.is_error:
+                raise LlmError(f"{task}: local model server returned {resp.status_code}")
+            for line in resp.iter_lines():
+                if not line.strip():
+                    continue
+                data = json.loads(line)
+                if data.get("error"):
+                    raise LlmError(f"{task}: Ollama error: {str(data['error'])[:300]}")
+                parts.append(data.get("message", {}).get("content", ""))
+                if data.get("done"):
+                    break
+            else:
+                raise LlmError(f"{task}: Ollama stream ended before completion")
+    except httpx.ReadTimeout as exc:
+        raise LlmError(f"{task}: no data from Ollama for {timeout.read:g} seconds") from exc
     except httpx.HTTPError as exc:
-        raise LlmError(f"{task}: local model server unreachable at {base}: {exc}") from exc
-    if resp.status_code == 404:
-        raise LlmError(f"{task}: model {model} isn't pulled; run `ollama pull {model}`")
-    if resp.is_error:
-        raise LlmError(f"{task}: local model server returned {resp.status_code}: {resp.text[:300]}")
-    data = resp.json()
+        raise LlmError(f"{task}: Ollama connection failed: {type(exc).__name__}") from exc
+    except (json.JSONDecodeError, AttributeError) as exc:
+        raise LlmError(f"{task}: invalid Ollama stream") from exc
     _record(task, "local", model, {"input_tokens": data.get("prompt_eval_count", 0),
                                    "output_tokens": data.get("eval_count", 0)}, video_id)
     if data.get("done_reason") == "length":
         raise LlmError(f"{task}: local model ran out of room (num_ctx/num_predict); raise llm.local.num_ctx")
-    try:
-        return _parse_json(task, data["message"]["content"])
-    except KeyError as exc:
-        raise LlmError(f"{task}: unexpected reply from the local model server") from exc
+    return _parse_json(task, "".join(parts))
 
 
 def _openai_compatible(provider: str, task: str, system: str, user: str, schema: dict, out_tokens: int,

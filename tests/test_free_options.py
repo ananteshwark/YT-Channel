@@ -76,11 +76,17 @@ def live_llm(monkeypatch):
 @respx.mock
 def test_script_routed_to_local_model(live_llm):
     live_llm["routing"]["script"] = "local"
-    route = respx.post("http://ollama:11434/api/chat").mock(return_value=httpx.Response(200, json={
-        "message": {"content": json.dumps(SCRIPT)}, "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}))
+    payload = json.dumps(SCRIPT)
+    chunks = [{"message": {"content": payload[:13]}, "done": False},
+              {"message": {"content": payload[13:]}, "done": False},
+              {"done": True, "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}]
+    route = respx.post("http://ollama:11434/api/chat").mock(
+        return_value=httpx.Response(200, text="\n".join(map(json.dumps, chunks))))
     out = llm.complete("script", system="s", content="write", schema=writer.SCRIPT_SCHEMA)
     assert out["scenes"][0]["id"] == "s01"
     body = json.loads(route.calls[0].request.content)
+    assert body["stream"] is True
+    assert route.calls[0].request.extensions["timeout"]["read"] == 3600
     assert body["model"] == live_llm["local"]["heavy_model"] and body["format"] == writer.SCRIPT_SCHEMA
     assert body["options"]["num_ctx"] == live_llm["local"]["num_ctx"]
 
@@ -89,8 +95,20 @@ def test_script_routed_to_local_model(live_llm):
 def test_local_output_that_breaks_the_schema_is_rejected(live_llm):
     live_llm["routing"]["script"] = "local"
     respx.post("http://ollama:11434/api/chat").mock(return_value=httpx.Response(200, json={
-        "message": {"content": json.dumps({"scenes": []})}, "done_reason": "stop"}))
+        "message": {"content": json.dumps({"scenes": []})}, "done": True, "done_reason": "stop"}))
     with pytest.raises(llm.LlmError, match="didn't match the schema"):
+        llm.complete("script", system="s", content="write", schema=writer.SCRIPT_SCHEMA)
+
+
+@pytest.mark.parametrize("chunk, expected", [
+    ({"message": {"content": "{}"}, "done": False}, "before completion"),
+    ({"error": "model stopped"}, "model stopped"),
+    ({"done": True, "done_reason": "length"}, "ran out of room"),
+])
+@respx.mock
+def test_interrupted_ollama_stream(live_llm, chunk, expected):
+    respx.post("http://ollama:11434/api/chat").mock(return_value=httpx.Response(200, json=chunk))
+    with pytest.raises(llm.LlmError, match=expected):
         llm.complete("script", system="s", content="write", schema=writer.SCRIPT_SCHEMA)
 
 
