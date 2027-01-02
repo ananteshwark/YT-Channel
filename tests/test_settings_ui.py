@@ -21,7 +21,7 @@ FAKE_ANTHROPIC = "sk-ant-api03-FAKEFAKEFAKEFAKEFAKE1234"
 def files(tmp_path, monkeypatch):
     cfg = tmp_path / "config.yaml"
     text = (settings.ROOT / "config.yaml").read_text(encoding="utf-8")
-    cfg.write_text(text.replace('data_dir: "data"', f'data_dir: "{tmp_path / "data"}"'), encoding="utf-8")
+    cfg.write_text(text.replace('data_dir: "data"', f'data_dir: "{(tmp_path / "data").as_posix()}"'), encoding="utf-8")
     env = tmp_path / ".env"
     env.write_text(f"ANTHROPIC_API_KEY={FAKE_ANTHROPIC}\nMY_OWN_VAR=keepme\n", encoding="utf-8")
     monkeypatch.setenv("PIPELINE_CONFIG", str(cfg))
@@ -64,7 +64,8 @@ def test_update_env_keeps_unknown_and_unchanged_keys(files):
     assert values["ANTHROPIC_API_KEY"] == FAKE_ANTHROPIC
     assert values["MY_OWN_VAR"] == "keepme"
     assert values["TELEGRAM_CHAT_ID"] == "987654321"
-    assert stat.S_IMODE(os.stat(env).st_mode) == 0o600
+    if os.name == "posix":
+        assert stat.S_IMODE(os.stat(env).st_mode) == 0o600
 
 
 def test_update_env_clear_warn_and_reject(files):
@@ -86,7 +87,9 @@ def test_writes_keep_backups(files, tmp_path):
     store.update_env({"TELEGRAM_CHAT_ID": "1"})
     store.update_env({"TELEGRAM_CHAT_ID": "2"})
     baks = list((tmp_path / "data" / "backups").glob(".env.*"))
-    assert len(baks) == 2 and all(stat.S_IMODE(os.stat(b).st_mode) == 0o600 for b in baks)
+    assert len(baks) == 2
+    if os.name == "posix":
+        assert all(stat.S_IMODE(os.stat(b).st_mode) == 0o600 for b in baks)
 
 
 # ------------------------------------------------------------------ config.yaml
@@ -254,7 +257,9 @@ def test_missing_key_check_is_friendly(files):
 def test_token_file_is_private(files, tmp_path):
     tok = server.load_or_create_token()
     p = Path(tmp_path / "data" / "settings_ui.token")
-    assert p.read_text() == tok and stat.S_IMODE(os.stat(p).st_mode) == 0o600
+    assert p.read_text() == tok
+    if os.name == "posix":
+        assert stat.S_IMODE(os.stat(p).st_mode) == 0o600
     assert server.load_or_create_token() == tok
 
 

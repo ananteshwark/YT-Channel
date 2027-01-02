@@ -42,7 +42,7 @@ def render_shot(shot: shotlist.Shot, style: dict, video_id: str, work: Path, use
         tmp = work / f"{shot.index:03d}.chart.mp4"
         graphics.chart(shot.chart, style, shot.seconds, tmp, sources.get(shot.chart.get("source_ref", ""), ""))
         ffmpeg.run(["-i", tmp, "-t", f"{shot.seconds}", "-vf", "fps=30,scale=1920:1080,setsar=1",
-                    *ffmpeg.VIDEO_OUT, "-an", dst])
+                    *ffmpeg.video_out(), "-an", dst])
         tmp.unlink(missing_ok=True)
     elif shot.kind == "text":
         graphics.text_card(shot.text, style, shot.seconds, dst)
@@ -52,6 +52,8 @@ def render_shot(shot: shotlist.Shot, style: dict, video_id: str, work: Path, use
         cache = settings.path(settings.load()["paths"]["data_dir"], "stock_cache")
         cache.mkdir(parents=True, exist_ok=True)
         src, _ = stock.fetch(shot.query, shot.seconds, video_id, used, cache)
+        if src is None:
+            return graphics.text_card(shot.text or shot.query, style, shot.seconds, dst)
         motion = style["motion"]
         if Path(src).suffix.lower() in stock.IMAGE_SUFFIXES:
             # Stills always get some movement, so they don't read as a slideshow.
@@ -60,7 +62,7 @@ def render_shot(shot: shotlist.Shot, style: dict, video_id: str, work: Path, use
         else:
             source = ["-stream_loop", "-1", "-i", src]
         vf = _motion_filter(motion, shot.seconds) + _overlay(shot.overlay, style)
-        ffmpeg.run([*source, "-t", f"{shot.seconds}", "-vf", vf, "-an", *ffmpeg.VIDEO_OUT, dst])
+        ffmpeg.run([*source, "-t", f"{shot.seconds}", "-vf", vf, "-an", *ffmpeg.video_out(), dst])
     return dst
 
 
@@ -138,8 +140,7 @@ def assemble(video_id: str, script: dict, timing: dict) -> dict:
     kbps = int(PREVIEW_MAX_MB * 8192 / max(total, 1)) - 96
     # Quality-capped (CRF) with a bitrate ceiling so a 12-minute preview still fits Telegram's limit.
     cap = max(kbps, 300)
-    ffmpeg.run(["-i", master, "-vf", "scale=1280:720", "-c:v", "libx264", "-preset", "veryfast",
-                "-crf", "28", "-maxrate", f"{cap}k", "-bufsize", f"{2 * cap}k",
+    ffmpeg.run(["-i", master, "-vf", "scale=1280:720", *ffmpeg.video_out(cap),
                 "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", out / "preview.mp4"])
 
     with db.session() as s:

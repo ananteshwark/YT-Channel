@@ -66,6 +66,24 @@ def test_drawtext_escaping():
     assert ffmpeg.escape_text("50%: it's") == "50\\%\\: it’s"
 
 
+@pytest.mark.parametrize("available,expected", [(True, "h264_nvenc"), (False, "libx264")])
+def test_encoder_probe(monkeypatch, available, expected):
+    def probe(args):
+        assert "h264_nvenc" in args
+        if not available:
+            raise ffmpeg.FFmpegError("no device")
+
+    monkeypatch.setitem(settings.load()["assets"], "video_encoder", "auto")
+    monkeypatch.setattr(ffmpeg, "run", probe)
+    ffmpeg.encoder.cache_clear()
+    try:
+        assert ffmpeg.video_out()[1] == expected
+        assert ffmpeg.video_out(500)[1] == expected
+        assert "500k" in ffmpeg.video_out(500)
+    finally:
+        ffmpeg.encoder.cache_clear()
+
+
 @needs_ffmpeg
 def test_voice_cleaning_hits_target_loudness(tmp_path):
     from pipeline.stages.voice.__main__ import synth_recording

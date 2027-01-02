@@ -85,12 +85,16 @@ def made_topic_vectors() -> list[list[float]]:
 
 
 def run(dry_run: bool = False) -> list[scorer.Candidate]:
-    cfg = settings.load()
     if dry_run:
         raw = [signals.Signal(**{**d, "published": signals._parse_time(d.get("published"))})
                for d in llm.fixture("signals")]
     else:
         raw = signals.collect_all()
+    return rank_and_queue(raw, dry_run)
+
+
+def rank_and_queue(raw: list[signals.Signal], dry_run: bool = False) -> list[scorer.Candidate]:
+    cfg = settings.load()
     cands = scorer.score(scorer.cluster(raw), history=None, made_topics=[] if dry_run else made_topic_vectors())
     top = write_angles(cands[: cfg["trends"]["top_n"] * 2])[: cfg["trends"]["top_n"]]
     if dry_run:
@@ -98,6 +102,9 @@ def run(dry_run: bool = False) -> list[scorer.Candidate]:
             print(f"{i:2d}. [{c.score:.2f}] {c.topic}\n    angle: {c.angle}\n    "
                   + json.dumps({k: round(v, 2) for k, v in c.components.items()}))
         return top
+    if not top:
+        log.warning("No eligible topics, skipping Telegram selection")
+        return []
     today = date.today().isoformat()
     ids = []
     with db.session() as s:

@@ -1,5 +1,7 @@
-# Runs on the RTX 3090: Whisper transcription and multilingual embeddings.
+# Local Whisper transcription and multilingual embeddings.
 faster-whisper>=1.1,<2
+# Whisper 1.2 passes metadata_errors to av.open, removed in PyAV 19.
+av==16.1.0
 sentence-transformers>=3.0
 nvidia-cublas-cu12
 nvidia-cudnn-cu12>=9,<10

@@ -14,7 +14,10 @@ from pipeline import ffmpeg, settings  # noqa: E402
 
 
 def _font(style: dict) -> str:
-    return str(settings.path(settings.load()["assets"]["fonts_dir"], style["font"]))
+    path = settings.path(settings.load()["assets"]["fonts_dir"], style["font"])
+    if not path.is_file():
+        path = Path(matplotlib.get_data_path()) / "fonts" / "ttf" / Path(style["font"]).name
+    return "'" + path.as_posix().replace(":", r"\:") + "'"
 
 
 def fmt_number(v: float) -> str:
@@ -69,7 +72,7 @@ def chart(spec: dict, style: dict, seconds: float, dst: Path, source_label: str 
             return [line]
 
     anim = FuncAnimation(fig, update, frames=frames, blit=False)
-    anim.save(str(dst), writer=FFMpegWriter(fps=fps, codec="libx264", extra_args=["-pix_fmt", "yuv420p", "-crf", "20"]))
+    anim.save(str(dst), writer=FFMpegWriter(fps=fps, codec=ffmpeg.encoder(), extra_args=ffmpeg.video_out()[2:]))
     plt.close(fig)
     return dst
 
@@ -86,7 +89,7 @@ def text_card(text: str, style: dict, seconds: float, dst: Path, subtitle: str =
         vf += (f",drawtext=fontfile={font}:text='{st}':fontcolor={style['accent']}:fontsize=48:"
                "x=(w-tw)/2:y=(h/2)+120:alpha='min(1\\,max(0\\,(t-0.4)/0.5))'")
     ffmpeg.run(["-f", "lavfi", "-i", f"color=c=0x{bg}:s=1920x1080:d={seconds}:r=30", "-vf", vf,
-                "-t", f"{seconds}", *ffmpeg.VIDEO_OUT, dst])
+                "-t", f"{seconds}", *ffmpeg.video_out(), dst])
     return dst
 
 
@@ -98,5 +101,5 @@ def screenshot(image: Path, style: dict, seconds: float, dst: Path) -> Path:
                 "-filter_complex",
                 f"[0]scale=1600:900:force_original_aspect_ratio=decrease,zoompan=z='1+0.04*on/{frames}':d={frames}"
                 ":s=1600x900:fps=30[s];[1][s]overlay=(W-w)/2:(H-h)/2",
-                "-t", f"{seconds}", *ffmpeg.VIDEO_OUT, dst])
+                "-t", f"{seconds}", *ffmpeg.video_out(), dst])
     return dst

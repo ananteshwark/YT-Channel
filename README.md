@@ -49,7 +49,15 @@ ollama pull qwen3:14b
 
 The host uses `OLLAMA_BASE_URL=http://localhost:11434` in `.env`. Docker Compose supplies `http://ollama:11434` to its containers. Change the model names under **Cost & providers** in the settings page if needed. Run `python -m pipeline setup` to check the configuration and model availability.
 
-## Quick start (on the 3090 box)
+## Local media processing
+
+Install FFmpeg with ffprobe and drawtext, then run `python -m pip install -r requirements-gpu.txt` in the application environment. On Windows the worker loads the NVIDIA runtime libraries from that environment. Whisper large-v3 uses CUDA and float16 for captions. The first run downloads the model. Audio cleanup, mixing and AAC encoding run on the CPU.
+
+With `assets.video_encoder: auto`, the worker tries one real 1080p NVENC frame before choosing H.264 encoding for shots, charts and previews. It falls back to libx264 if that probe fails. Set `h264_nvenc` to require hardware encoding or `libx264` to force software encoding. Restart the worker after changing this setting.
+
+Pexels and Pixabay keys are optional. Openverse supplies licensed stills when available. If no usable result is found, the editor renders the scene's on-screen text.
+
+## Quick start (NVIDIA GPU)
 
 ```bash
 git clone https://github.com/ananteshwark/YT-Channel && cd YT-Channel

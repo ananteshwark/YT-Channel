@@ -1,13 +1,16 @@
 """Clean your recording, transcribe it, and align it to the approved script.
 
 Cleaning: high-pass, FFT noise reduction, two-pass loudness normalisation to -14 LUFS / -1 dBTP.
-Transcription: faster-whisper on the 3090 with word timestamps -> captions.en.srt.
+Transcription: faster-whisper with word timestamps -> captions.en.srt.
 Alignment: scene start/end times, so visuals cut on the right words.
 """
 from __future__ import annotations
 
 import difflib
 import json
+import os
+import sys
+from functools import lru_cache
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -52,10 +55,21 @@ def clean(src: Path, dst: Path) -> dict:
             "true_peak": float(after["input_tp"])}
 
 
+@lru_cache(maxsize=1)
+def _cuda_dirs():
+    # Keep DLL registrations alive for lazy loading by CTranslate2 on Windows.
+    root = Path(sys.prefix) / "Lib" / "site-packages" / "nvidia"
+    dirs = [str(p) for p in root.glob("*/bin") if p.is_dir()]
+    os.environ["PATH"] = os.pathsep.join([*dirs, os.environ.get("PATH", "")])
+    return [os.add_dll_directory(p) for p in dirs]
+
+
 def transcribe(path: Path) -> list[Word]:
+    v = settings.load()["voice"]
+    if os.name == "nt" and v["whisper_device"] == "cuda":
+        _cuda_dirs()
     from faster_whisper import WhisperModel
 
-    v = settings.load()["voice"]
     model = WhisperModel(v["whisper_model"], device=v["whisper_device"], compute_type=v["whisper_compute_type"])
     segments, _ = model.transcribe(str(path), language="en", word_timestamps=True, vad_filter=True)
     return [Word(w.word.strip(), w.start, w.end) for seg in segments for w in seg.words if w.word.strip()]

@@ -310,7 +310,8 @@ music:
   duck: true
 
 assets:
-  stock_providers: [pexels, pixabay]          # add openverse for free CC0 / public-domain / CC BY stills
+  stock_providers: [pexels, pixabay, openverse]  # Keyless licensed stills when video keys are absent
+  video_encoder: auto  # auto probes NVIDIA NVENC, or set libx264 for software encoding
   openverse_licences: [cc0, pdm, by]          # only licences that allow commercial use and modification
   fonts_dir: "/usr/share/fonts/truetype/dejavu"
   max_clip_seconds: 8

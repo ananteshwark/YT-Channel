@@ -4,12 +4,41 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+from functools import lru_cache
 from pathlib import Path
 
-from pipeline import logs
+from pipeline import logs, settings
 
 log = logs.get(__name__)
-VIDEO_OUT = ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-r", "30"]
+
+@lru_cache(maxsize=1)
+def encoder() -> str:
+    choice = settings.load()["assets"].get("video_encoder", "auto")
+    if choice in ("libx264", "h264_nvenc"):
+        return choice
+    if choice != "auto":
+        raise ValueError("assets.video_encoder must be auto, h264_nvenc or libx264")
+    # A build may list NVENC even when the machine cannot open an encoding session.
+    try:
+        run(["-f", "lavfi", "-i", "color=s=1920x1080:r=30", "-frames:v", "1",
+             "-c:v", "h264_nvenc", "-preset", "p5", "-f", "null", "-"])
+    except FFmpegError as exc:
+        log.warning("NVENC unavailable, using libx264: %s", exc)
+        return "libx264"
+    log.info("Video encoder: NVIDIA NVENC")
+    return "h264_nvenc"
+
+
+def video_out(preview_kbps: int | None = None) -> list[str]:
+    preview = preview_kbps is not None
+    if encoder() == "h264_nvenc":
+        args = ["-c:v", "h264_nvenc", "-preset", "p4" if preview else "p5", "-rc", "vbr",
+                "-cq", "28" if preview else "20", "-b:v", f"{preview_kbps}k" if preview else "0"]
+    else:
+        args = ["-c:v", "libx264", "-preset", "veryfast" if preview else "medium", "-crf", "28" if preview else "20"]
+    if preview:
+        args += ["-maxrate", f"{preview_kbps}k", "-bufsize", f"{2 * preview_kbps}k"]
+    return args + ["-pix_fmt", "yuv420p", "-r", "30"]
 
 
 class FFmpegError(RuntimeError):

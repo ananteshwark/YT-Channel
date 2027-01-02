@@ -27,7 +27,7 @@ class Option:
 
 COMPONENTS = {
     "llm": "Writing models (script, fact-check, idea angles, translation)",
-    "local_model": "Local models for Ollama on the RTX 3090",
+    "local_model": "Local models for Ollama",
     "search": "Source discovery (finding credible pages to research)",
     "stock": "B-roll and images",
     "transcription": "Captions and voice alignment",
@@ -44,7 +44,7 @@ OPTIONS: tuple[Option, ...] = (
            "Best at writing only from the sources and quoting them exactly. About $9–14/month for the "
            "script and fact-check at 3 videos a week.", "ANTHROPIC_API_KEY", "https://console.anthropic.com/",
            recommended=True),
-    Option("local", "llm", "Local model on your 3090 (Ollama)", "free", "Depends on the model (see below)", True,
+    Option("local", "llm", "Local model (Ollama)", "free", "Depends on the model (see below)", True,
            "built", "No per-use cost and nothing leaves your machine. Scripts are weaker than Claude's; "
            "the quote and number checks still block anything unsupported. Long sources are trimmed to fit the "
            "model's context.", "", "https://ollama.com/library"),
@@ -111,7 +111,7 @@ OPTIONS: tuple[Option, ...] = (
            "identifiable people.", "", "https://openverse.org/"),
 
     # ------------------------------------------------------------------ transcription / embeddings
-    Option("faster_whisper", "transcription", "faster-whisper (Whisper large-v3 on the 3090)", "free", "MIT", True,
+    Option("faster_whisper", "transcription", "faster-whisper (local Whisper large-v3)", "free", "MIT", True,
            "built", "large-v3-turbo is about 3× faster with similar accuracy for English.", recommended=True),
     Option("multilingual_minilm", "embeddings", "paraphrase-multilingual-MiniLM-L12-v2", "free", "Apache-2.0", True,
            "built", "Runs locally; covers all five languages.", recommended=True),
@@ -213,7 +213,7 @@ def estimate(cfg) -> dict:
                  CLAUDE_PER_VIDEO["claude_web_search"] * n * scale if first == "claude_web_search" else 0.0, ""))
     rows.append(("B-roll", ", ".join(get("stock", x).name if get("stock", x) else x
                                      for x in cfg["assets"]["stock_providers"]), 0.0, ""))
-    rows.append(("Captions, embeddings, editing", "Local on the 3090", 0.0, "electricity only"))
+    rows.append(("Captions, embeddings, editing", "Local processing", 0.0, "electricity only"))
     p2 = cfg.get("phase2", {})
     dub = get("dubbing", p2.get("dubbing_engine", "voice_actors"))
     dub_usd = {"elevenlabs": 99.0}.get(dub.id if dub else "", 0.0)

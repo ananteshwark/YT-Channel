@@ -46,7 +46,7 @@ def build(script: dict, timing: dict, style: dict, screens_dir=None) -> list[Sho
             for k in range(n):
                 seg = round(remaining / n, 3)
                 add(scene_id=sc["id"], kind="stock", seconds=seg, query=vis["query"],
-                    overlay=text if k == 0 else "")
+                    text=text, overlay=text if k == 0 else "")
         elif kind == "screenshot" and screens_dir is not None:
             img = next((p for p in screens_dir.glob(f"{sc['id']}.*")
                         if p.suffix.lower() in {".png", ".jpg", ".jpeg"}), None)

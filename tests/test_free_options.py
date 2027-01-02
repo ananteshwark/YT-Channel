@@ -47,7 +47,8 @@ def test_unknown_or_unsuitable_providers_are_refused():
 
 def test_cost_estimate_default_vs_zero_cost():
     default = catalog.estimate(settings.load())
-    assert default["total"] > 0 and default["has_unknown"]          # Claude + voice actors
+    assert default["total"] == 0 and default["has_unknown"]  # local + future voice actors
+    assert catalog.estimate(_cfg(**{"llm.routing.script": "claude"}))["total"] > 0
     zero = _cfg()
     for path, value in catalog.PRESETS["zero_cost"]["set"].items():
         cur = zero
@@ -63,6 +64,7 @@ def test_cost_estimate_default_vs_zero_cost():
 
 @pytest.fixture
 def live_llm(monkeypatch):
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://ollama:11434")
     monkeypatch.setenv("PIPELINE_DRY_RUN", "0")
     cfg = settings.load()
     saved = copy.deepcopy(dict(cfg["llm"]))
@@ -122,7 +124,10 @@ def test_free_tier_rate_limit_is_retryable(live_llm, monkeypatch):
         llm.complete("angles", system="s", content="x", schema={"type": "object"})
 
 
-def test_claude_stays_the_default(live_llm, monkeypatch):
+def test_local_default_and_explicit_claude_override(live_llm, monkeypatch):
+    for task in ("angles", "script", "factcheck", "translation"):
+        assert live_llm["routing"][task] == "local"
+    live_llm["routing"]["script"] = "claude"
     called = {}
     monkeypatch.setattr(llm, "claude", lambda task, **kw: called.setdefault("task", task) and {"ok": 1})
     llm.complete("script", system="s", content="x", schema={"type": "object"})
