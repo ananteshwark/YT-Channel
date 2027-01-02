@@ -83,6 +83,18 @@ def test_failed_upload(ready, monkeypatch):
         assert s.get(Video, "vid").status == "awaiting_voice"
 
 
+def test_use_script_for_captions(ready):
+    (ready / "scenes.json").write_text(json.dumps([
+        {"text": "Hello again.", "start": 0, "end": 1},
+        {"text": "Scene two.", "start": 1.2, "end": 2},
+    ]))
+    timing = {"scenes": [{}, {}], "tempo": 0.8, "total": 2.6}
+    cb.sync_captions(ready, timing)
+    captions = (ready / "captions.en.srt").read_text()
+    assert "Hello again." in captions and "Scene two." in captions
+    assert timing["scenes"] == [{"start": 0, "end": 1.5}, {"start": 1.5, "end": 2.6}]
+
+
 def test_missing_scene(ready):
     (ready / "scenes.json").write_text(json.dumps([{"scene": 2, "text": "Late", "start": 3, "end": 6}]))
     with pytest.raises(approvals.ApprovalError, match="retake scenes"):

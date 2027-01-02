@@ -53,11 +53,17 @@ def prepare(sc, redo, take):
     subprocess.run([python, "-I", "-X", "utf8", "-u", Path(__file__).with_name("synthesize.py"),
                     sc.json_path, path, data / "chatterbox-turbo", "--take", str(take),
                     "--redo", *map(str, redo)], check=True, env={**os.environ, "HF_HUB_OFFLINE": "1"})
+    master(sc, script, before)
+
+
+def master(sc, script, before):
+    path = folder(sc)
     words = sum(len(scene["narration"].split()) for scene in script["scenes"])
     tempo = min(1.08, max(0.88, ffmpeg.duration(path / "raw.wav") * 2.5 / words))
     ffmpeg.run(["-i", path / "raw.wav", "-af", f"atempo={tempo}", path / "paced.wav"])
     timing = ingest.ingest(sc.video_id, script, str(path / "paced.wav"), out=path, synthetic=True)
     timing.update(narrator="chatterbox-turbo", tempo=tempo)
+    sync_captions(path, timing)
     (path / "timing.json").write_text(json.dumps(timing, indent=2), encoding="utf8")
     print(timing["total"], timing["levels"], timing["match_ratio"])
     ffmpeg.run(["-i", path / "voice.wav", "-c:a", "libmp3lame", "-b:a", "128k", path / AUDIO])
@@ -65,6 +71,36 @@ def prepare(sc, redo, take):
     if hashes["script"] != before:
         raise ApprovalError("Script changed during synthesis.")
     (path / "review.json").write_text(json.dumps(hashes), encoding="utf8")
+
+
+def sync_captions(path, timing):
+    """Keep the approved wording. Use only matched Whisper words as timing anchors."""
+    scenes = json.loads((path / "scenes.json").read_text(encoding="utf8"))
+    words = json.loads((path / "words.json").read_text(encoding="utf8"))
+    tempo = timing["tempo"]
+    captions = []
+    for i, scene in enumerate(scenes):
+        start, end = scene["start"] / tempo, scene["end"] / tempo
+        timing["scenes"][i].update(start=round(start, 3) if i else 0,
+                                   end=round(scenes[i+1]["start"] / tempo, 3)
+                                   if i+1 < len(scenes) else timing["total"])
+        text = scene["text"].split()
+        heard = [w for w in words if start <= w["start"] < end]
+        matcher = difflib.SequenceMatcher(None, [ingest._norm(t) for t in text],
+                                         [ingest._norm(w["text"]) for w in heard], autojunk=False)
+        anchors = {0: start}
+        for a, b, size in matcher.get_matching_blocks():
+            for j in range(size):
+                t = heard[b+j]["start"]
+                if t > anchors[max(anchors)] and a+j:
+                    anchors[a+j] = t
+        anchors[len(text)] = end
+        for left, right in zip(list(anchors), list(anchors)[1:], strict=False):
+            step = (anchors[right] - anchors[left]) / (right - left)
+            for j in range(left, right):
+                t = anchors[left] + step * (j - left)
+                captions.append(ingest.Word(text[j], t, t + step))
+    (path / "captions.en.srt").write_text(ingest.to_srt(captions), encoding="utf8")
 
 
 def scene_scores(path, timing):
