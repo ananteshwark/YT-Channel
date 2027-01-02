@@ -117,6 +117,15 @@ class Job(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
+class ProgressReceipt(Base):
+    """Last Telegram progress update delivered for each job, across bot restarts."""
+    __tablename__ = "progress_receipts"
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True)
+    marker: Mapped[str] = mapped_column(String(120))
+    message_id: Mapped[int] = mapped_column(Integer)
+    sent_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class LlmUsage(Base):
     __tablename__ = "llm_usage"
     id: Mapped[int] = mapped_column(primary_key=True)

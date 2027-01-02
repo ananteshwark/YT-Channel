@@ -36,6 +36,12 @@ A self-hosted pipeline for **The Why Ledger** (@TheWhyLedgerIn), a money & econo
        Telegram: preview + 5 titles + 3 thumbnail concepts ─► you pick and approve
 ```
 
+## Telegram progress
+
+Keep both `python -m pipeline serve` and `python -m pipeline bot` running. The bot checks active jobs, model calls and new media files every four seconds. It sends progress to the configured Telegram chat, including automatic retry times and a reminder every 15 minutes while a stage is still running. Short steps can appear together in one update. The usual approval cards and failure alerts still apply.
+
+The database stores the last delivered update per job so restarting the bot does not repeat it. If Telegram is temporarily unavailable, the bot retries with the latest state. Send `/status` for a summary anytime.
+
 ## Local language models
 
 The default routes for ideas, scripts, fact-checking and translation use Ollama. Source discovery uses Wikipedia and optionally a configured SearXNG server. An Anthropic key is only needed if you select a Claude route or Claude web search. YouTube and Telegram still require their own credentials for their respective features.

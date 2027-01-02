@@ -6,6 +6,7 @@ Only messages from TELEGRAM_CHAT_ID are accepted; everyone else is ignored.
 """
 from __future__ import annotations
 
+import asyncio
 import os
 
 from telegram import ForceReply, Update
@@ -13,7 +14,7 @@ from telegram.ext import Application, CallbackQueryHandler, CommandHandler, Cont
 
 from pipeline import db, jobqueue, logs, settings
 from pipeline.db import Approval, Video, select
-from pipeline.stages.approval import approvals
+from pipeline.stages.approval import approvals, progress
 
 log = logs.get(__name__)
 EDIT_PROMPT = "✏️ Reply to this message with your edit notes for approval #"
@@ -136,8 +137,20 @@ async def cmd_revive(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         await update.effective_message.reply_text(f"Can't do that: {exc}")
 
 
+async def _start_progress(app: Application) -> None:
+    app.bot_data["progress_task"] = asyncio.create_task(progress.watch(app.bot))
+
+
+async def _stop_progress(app: Application) -> None:
+    task = app.bot_data.pop("progress_task", None)
+    if task:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
 def build_app() -> Application:
-    app = Application.builder().token(settings.secret("TELEGRAM_BOT_TOKEN")).build()
+    app = (Application.builder().token(settings.secret("TELEGRAM_BOT_TOKEN"))
+           .post_init(_start_progress).post_stop(_stop_progress).build())
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(CommandHandler("status", cmd_status))
     app.add_handler(CommandHandler("revive", cmd_revive))
