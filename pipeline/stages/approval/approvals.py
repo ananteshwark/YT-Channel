@@ -91,6 +91,8 @@ def decide_script(approval_id: int, decision: str, note: str = "") -> str:
         raise ApprovalError(f"bad decision {decision}")
     with db.session() as s:
         a = _load_open(s, approval_id)
+        if a.kind != "script":
+            raise ApprovalError("expected a script review")
         script = s.get(Script, a.ref_id)
         video = s.get(Video, a.video_id)
         if decision == "approved" and script.status == "blocked":
@@ -119,6 +121,8 @@ def decide_preview(approval_id: int, decision: str, title_index: int | None = No
         raise ApprovalError(f"bad decision {decision}")
     with db.session() as s:
         a = _load_open(s, approval_id)
+        if a.kind != "preview":
+            raise ApprovalError("expected a preview review")
         video = s.get(Video, a.video_id)
         if decision == "choose":
             # Selecting a title/thumbnail is not a decision; the card stays open.
@@ -139,6 +143,8 @@ def decide_preview(approval_id: int, decision: str, title_index: int | None = No
         else:
             video.status = "rendering"
         a.decision, a.decided_at, a.decision_note = decision, utcnow(), note
+    if decision == "approved":
+        jobqueue.enqueue("request_publish", {"video_id": a.video_id})
     if decision == "rerender":
         jobqueue.enqueue("render", {"video_id": a.video_id, "new_style": True})
     return decision
@@ -151,6 +157,10 @@ def expire_overdue() -> int:
         for a in s.scalars(select(Approval).where(Approval.decision.is_(None), Approval.deadline < utcnow())):
             a.decision, a.decided_at = "expired", utcnow()
             n += 1
+            if a.kind == "publish":
+                notify.send(f"Release request expired for {a.video_id}. Nothing uploaded. "
+                            f"Send /release {a.video_id} to request a new confirmation.")
+                continue
             if a.kind == "ideas":
                 for idea in s.scalars(select(Idea).where(Idea.id.in_(a.payload.get("idea_ids", [])))):
                     idea.status = "expired"

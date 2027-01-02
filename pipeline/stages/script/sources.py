@@ -15,7 +15,7 @@ from pipeline import db, llm, logs, settings
 from pipeline.db import Source, select
 
 log = logs.get(__name__)
-UA = "Mozilla/5.0 (compatible; TheWhyLedgerResearch/1.0; +https://youtube.com/@TheWhyLedgerIn)"
+UA = "Mozilla/5.0 (compatible; TheWhyLedgerResearch/1.0; +https://youtube.com/@TheWhyLedgerIn1)"
 MIN_CHARS = 1200
 
 

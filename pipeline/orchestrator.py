@@ -13,6 +13,7 @@ log = logs.get(__name__)
 
 
 def register_handlers() -> None:
+    import pipeline.publishing  # noqa: F401
     # Importing a stage registers its @jobqueue.handler functions.
     import pipeline.stages.approval.cards  # noqa: F401
     import pipeline.stages.edit.__main__  # noqa: F401

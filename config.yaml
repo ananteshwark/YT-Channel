@@ -7,7 +7,7 @@
 choices:
   q1_niche: A            # Money & economics explainers (picked for you: highest RPM, evergreen, chart-friendly, language-neutral visuals)
   q2_languages: A        # ONE channel; every long-form + Short carries hi/es/de/fr audio tracks
-  q3_brand: custom       # The Why Ledger, @TheWhyLedgerIn
+  q3_brand: custom       # The Why Ledger, @TheWhyLedgerIn1
   q4_voice: C            # You record English; native-speaker voice actors for non-English
   q5_cadence: A          # 3 long-form/week + 1 Short + 1 Reel/day
   q6_length: A           # 8-12 minutes
@@ -28,7 +28,7 @@ open_decisions:
 # ---------------------------------------------------------------------------
 brand:
   name: "The Why Ledger"
-  youtube_handle: "@TheWhyLedgerIn"
+  youtube_handle: "@TheWhyLedgerIn1"
   instagram_handle: "@thewhyledgerin"
   tagline: "How money, markets and businesses really work."
 

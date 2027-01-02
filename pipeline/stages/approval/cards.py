@@ -42,7 +42,9 @@ def script_markdown(video: Video, script: Script, sources: list[Source]) -> str:
         out.append(f"> visual: {sc['visual']['type']}: {sc['visual'].get('query') or sc['visual'].get('description', '')}")
         out.append("")
     out.append("## Sources")
-    out += [f"- {src.ref}: {src.title or src.domain} <{src.url}>" for src in sources]
+    cited = {r for sc in data["scenes"] for c in sc["claims"] for r in c["source_refs"]}
+    cited.update(sc["visual"]["chart"]["source_ref"] for sc in data["scenes"])
+    out += [f"- {src.ref}: {src.title or src.domain} <{src.url}>" for src in sources if src.ref in cited]
     return "\n".join(out)
 
 
@@ -119,5 +121,5 @@ def send_preview(payload: dict) -> None:
     ]
     text = (f"Pick one title (T) and one thumbnail concept (P), then Approve.\n\n{titles}\n\n{thumbs}\n\n"
             f"Full-res master: {out / 'master.mp4'}\nCaptions: {out / 'captions.en.srt'}\n"
-            "Publishing is Phase 2: approving now marks it ready; nothing is uploaded yet.")
+            "Approval marks the preview ready. A separate confirmation is required for public upload.")
     approvals.set_message(aid, notify.send(text, buttons))

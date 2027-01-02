@@ -10,6 +10,7 @@ import asyncio
 import os
 
 from telegram import ForceReply, Update
+from telegram.error import TelegramError
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
 from pipeline import db, jobqueue, logs, settings
@@ -29,7 +30,11 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update):
         return
     q = update.callback_query
-    await q.answer()
+    try:
+        await q.answer()
+    except TelegramError as exc:
+        # Telegram's spinner deadline is shorter than the approval deadline.
+        log.warning("Callback acknowledgment failed (%s), checking the approval", type(exc).__name__)
     kind, aid_s, *rest = q.data.split(":")
     aid = int(aid_s)
     try:
@@ -53,6 +58,11 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
             await q.message.reply_text({"approved": "✅ Approved. Recording request coming.",
                                         "rejected": "🗑 Rejected. This video is dropped.",
                                         "regenerate": "🔁 Writing a fresh version."}[decision])
+        elif kind == "publish":
+            from pipeline import publishing
+            publishing.decide(aid, rest[0], q.message.message_id)
+            await q.edit_message_reply_markup(None)
+            await q.message.reply_text("Public upload authorized." if rest[0] == "yes" else "On hold. No upload.")
         elif kind == "preview":
             decision = rest[0]
             if decision in {"title", "thumb"}:
@@ -63,7 +73,8 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
                 return
             approvals.decide_preview(aid, decision)
             await q.edit_message_reply_markup(None)
-            await q.message.reply_text({"approved": "✅ Approved and ready. (Publishing arrives in Phase 2.)",
+            await q.message.reply_text({"approved": "✅ Preview approved. Checking the upload destination. "
+                                                    "Public upload requires separate confirmation.",
                                         "rerender": "🎨 Re-rendering in a different visual style.",
                                         "rejected": "🗑 Rejected."}[decision])
     except approvals.ApprovalError as exc:
@@ -115,6 +126,21 @@ async def on_audio(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     await msg.reply_text("🎧 Received. Cleaning the audio and building the edit; the preview will follow.")
 
 
+async def cmd_release(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
+    if not _allowed(update):
+        return
+    with db.session() as s:
+        video = s.get(Video, ctx.args[0]) if ctx.args else None
+        if not video or video.status != "approved":
+            await update.effective_message.reply_text("Use /release <video_id> after approving the preview.")
+            return
+    if approvals.open_approval("publish", video.id):
+        await update.effective_message.reply_text("A confirmation is already open.")
+        return
+    jobqueue.enqueue("request_publish", {"video_id": video.id})
+    await update.effective_message.reply_text("Checking the release. No upload until you confirm.")
+
+
 async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update):
         return
@@ -153,6 +179,7 @@ def build_app() -> Application:
            .post_init(_start_progress).post_stop(_stop_progress).build())
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(CommandHandler("status", cmd_status))
+    app.add_handler(CommandHandler("release", cmd_release))
     app.add_handler(CommandHandler("revive", cmd_revive))
     app.add_handler(MessageHandler(filters.AUDIO | filters.VOICE | filters.Document.AUDIO, on_audio))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))

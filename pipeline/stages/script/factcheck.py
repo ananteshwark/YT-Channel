@@ -45,7 +45,26 @@ Return empty arrays when there is nothing to flag."""
 
 
 def review(video_id: str, script: dict, sources: list[Source]) -> dict:
-    content = writer.source_blocks(sources) + [
+    documents = writer.source_blocks(sources)
+    # Local context trimming can otherwise remove the passages being checked.
+    for src, doc in zip(sources, documents):
+        text = doc["source"]["data"]
+        spans = []
+        for scene in script["scenes"]:
+            for claim in scene["claims"]:
+                quote = claim["quote"]
+                if quote and src.ref in claim["source_refs"] and quote in text:
+                    pos = text.index(quote)
+                    spans.append((max(0, pos - 150), min(len(text), pos + len(quote) + 150)))
+        merged = []
+        for start, end in sorted(spans):
+            if merged and start <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+            else:
+                merged.append((start, end))
+        if merged and len(text) > 6000:
+            doc["source"]["data"] = "\n[…]\n".join([*(text[a:b] for a, b in merged), text])
+    content = documents + [
         {"type": "text", "text": TASK + "\n\nSCRIPT:\n" + json.dumps(script, ensure_ascii=False)}]
     return llm.complete("factcheck", system=writer.SYSTEM, content=content, schema=FACTCHECK_SCHEMA,
                         effort=settings.load()["llm"]["claude"]["effort_factcheck"], video_id=video_id,

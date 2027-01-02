@@ -37,6 +37,7 @@ class Idea(Base):
 VIDEO_STATES = (
     "researching", "scripting", "script_review", "awaiting_voice", "voice_ready",
     "rendering", "preview_review", "approved", "rejected", "expired", "failed",
+    "uploading", "processing", "published", "upload_review",
 )
 
 

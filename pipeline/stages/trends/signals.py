@@ -14,7 +14,7 @@ from pipeline import logs, settings
 from pipeline.youtube_api import QuotaExceeded, YouTubeReader
 
 log = logs.get(__name__)
-UA = "TheWhyLedgerResearchBot/1.0 (+https://youtube.com/@TheWhyLedgerIn)"
+UA = "TheWhyLedgerResearchBot/1.0 (+https://youtube.com/@TheWhyLedgerIn1)"
 
 
 @dataclass

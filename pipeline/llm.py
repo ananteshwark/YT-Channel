@@ -245,7 +245,7 @@ def _ensure_nvidia_server(base: str) -> None:
     if (os.name != "nt" or base != "http://127.0.0.1:11435"
             or os.environ.get("PIPELINE_NVIDIA_OLLAMA") != "1"):
         return
-    with httpx.Client(timeout=3, trust_env=False) as client:
+    with httpx.Client(timeout=15, trust_env=False) as client:
         try:
             client.get(base + "/api/version").raise_for_status()
             return
@@ -265,7 +265,7 @@ def _ensure_nvidia_server(base: str) -> None:
             try:
                 client.get(base + "/api/version").raise_for_status()
                 return
-            except httpx.ConnectError:
+            except (httpx.ConnectError, httpx.ReadTimeout):
                 if server.poll() is not None:
                     break
         raise LlmError("Dedicated NVIDIA Ollama server did not start on port 11435")

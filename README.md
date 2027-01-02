@@ -1,8 +1,8 @@
 # The Why Ledger: content pipeline
 
-A self-hosted pipeline for **The Why Ledger** (@TheWhyLedgerIn), a money & economics explainer channel. It researches trending topics in the niche, writes fact-checked scripts from stored sources, takes your English voice-over, and assembles a 1080p video. Every step waits for your approval in Telegram.
+A self-hosted pipeline for **The Why Ledger** (@TheWhyLedgerIn1), a money & economics explainer channel. It researches trending topics in the niche, writes fact-checked scripts from stored sources, takes your English voice-over, and assembles a 1080p video. Every step waits for your approval in Telegram.
 
-**Phase 1 (this release) does not publish anything.** It ends with a local preview for you to approve. Publishing, localization, Shorts, analytics and the dashboard come in Phases 2 and 3.
+**Public uploads require separate confirmation in Telegram.** Preview approval alone never uploads a file. Localization, Shorts, analytics and the dashboard are future work.
 
 > Policy safety beats speed. The pipeline never auto-approves. If you don't answer within the deadline, the item expires and nothing happens.
 
@@ -12,7 +12,7 @@ A self-hosted pipeline for **The Why Ledger** (@TheWhyLedgerIn), a money & econo
 |---|---|
 | 1 Niche | A: money & economics explainers (picked for you: highest RPM, evergreen, works with charts in any language) |
 | 2 Languages | A: one channel; hi/es/de/fr audio tracks on every video and Short |
-| 3 Brand | The Why Ledger, @TheWhyLedgerIn |
+| 3 Brand | The Why Ledger, @TheWhyLedgerIn1 |
 | 4 Voice | C: you record English; native voice actors for the other four languages |
 | 5 Cadence | A: 3 long-form a week, plus 1 Short and 1 Reel a day |
 | 6 Length | A: 8–12 minutes |
@@ -35,6 +35,16 @@ A self-hosted pipeline for **The Why Ledger** (@TheWhyLedgerIn), a money & econo
        clean audio to -14 LUFS ─► Whisper captions ─► align scenes ─► shots ─► 1080p master
        Telegram: preview + 5 titles + 3 thumbnail concepts ─► you pick and approve
 ```
+
+## YouTube authorization and publication
+
+Configure the Google Desktop OAuth client in local settings. Run `python -m pipeline.youtube_login` and choose the channel matching `brand.youtube_handle`. Only a matching Google grant is saved. Repeat if the testing grant expires.
+
+After preview approval the worker checks the channel and sends a separate release card. Review the title, description, audience and disclosure. **Publish publicly** authorizes one immediate upload of the displayed release. **Hold** leaves the master local. Use `/release <video_id>` in Telegram to request a new card. A changed master, metadata or destination needs fresh approval. The upload includes the master and description credits. Custom thumbnail artwork and the SRT remain local.
+
+If YouTube reports private visibility or the transfer outcome is uncertain, inspect YouTube Studio before retrying. Only a processed, public video on the matching channel is marked published.
+
+On Windows run `./monitor-first.ps1 -VideoId <video_id>` in PowerShell with the worker and bot. It checks once per minute while this Windows session is active, restarts stopped processes, and exits after confirmed publication. Check `data/first-video-monitor.log` for status transitions. It never retries an interrupted upload automatically.
 
 ## Telegram progress
 

@@ -20,6 +20,9 @@ STAGES = {
     "voice_ingest": "Cleaning the recording",
     "render": "Preparing visuals and rendering shots",
     "send_preview": "Uploading the preview for review",
+    "request_publish": "Verifying the YouTube channel and preparing a confirmation",
+    "publish": "Uploading the approved video to YouTube",
+    "verify_upload": "Checking YouTube visibility and processing",
 }
 CARDS = {"send_ideas", "send_script", "request_voice", "send_preview"}
 

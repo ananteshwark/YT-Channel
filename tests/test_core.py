@@ -10,7 +10,7 @@ from pipeline.db import Job, LlmUsage
 def test_config_is_valid_and_records_choices():
     cfg = settings.load()
     assert settings.validate(cfg) == []
-    assert cfg["brand"]["youtube_handle"] == "@TheWhyLedgerIn"
+    assert cfg["brand"]["youtube_handle"] == "@TheWhyLedgerIn1"
     assert cfg["choices"]["q4_voice"] == "C"
     assert cfg["niche"]["made_for_kids"] is False
 
