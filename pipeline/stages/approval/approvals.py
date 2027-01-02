@@ -17,7 +17,7 @@ class ApprovalError(RuntimeError):
 
 def _deadline(kind: str):
     hours = settings.load()["schedule"]["approval_timeout_hours"]
-    if kind == "voice":
+    if kind in {"voice", "narration"}:
         hours = max(hours, 72)   # recording takes longer than tapping a button
     return utcnow() + timedelta(hours=hours)
 
@@ -182,7 +182,8 @@ def revive(video_id: str) -> str:
         latest = s.scalars(select(Approval).where(Approval.video_id == video_id)
                            .order_by(Approval.requested_at.desc())).first()
         kind = latest.kind if latest else "script"
-    job = {"script": "send_script", "voice": "request_voice", "preview": "send_preview"}.get(kind, "research")
+    job = {"script": "send_script", "voice": "request_voice", "narration": "request_voice",
+           "preview": "send_preview"}.get(kind, "research")
     with db.session() as s:
         s.get(Video, video_id).status = {"send_script": "script_review", "request_voice": "awaiting_voice",
                                          "send_preview": "preview_review"}.get(job, "researching")

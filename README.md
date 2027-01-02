@@ -13,7 +13,7 @@ A self-hosted pipeline for **The Why Ledger** (@TheWhyLedgerIn1), a money & econ
 | 1 Niche | A: money & economics explainers (picked for you: highest RPM, evergreen, works with charts in any language) |
 | 2 Languages | A: one channel; hi/es/de/fr audio tracks on every video and Short |
 | 3 Brand | The Why Ledger, @TheWhyLedgerIn1 |
-| 4 Voice | C: you record English; native voice actors for the other four languages |
+| 4 Voice | English recording or optional local Chatterbox Turbo with Telegram audio review |
 | 5 Cadence | A: 3 long-form a week, plus 1 Short and 1 Reel a day |
 | 6 Length | A: 8–12 minutes |
 | 7 Budget | A: under USD 25 a month |
@@ -85,6 +85,30 @@ Install FFmpeg with ffprobe and drawtext, then run `python -m pip install -r req
 With `assets.video_encoder: auto`, the worker tries one real 1080p NVENC frame before choosing H.264 encoding for shots, charts and previews. It falls back to libx264 if that probe fails. Set `h264_nvenc` to require hardware encoding or `libx264` to force software encoding. Restart the worker after changing this setting.
 
 Pexels and Pixabay keys are optional. Openverse supplies licensed stills when available. If no usable result is found, the editor renders the scene's on-screen text.
+
+## Optional English narration on Windows (RTX 5090)
+
+Run `deploy/setup-chatterbox.ps1` from the repository root after creating the app's
+Python 3.12 environment. This installs a separate CUDA runtime under `data/tts`
+and downloads the English model under `data/chatterbox-turbo`. The CLI uses the
+model's built-in voice with its watermark. Synthesis requires CUDA and runs offline.
+Keep the bot and worker running. Once the English script is approved, use the
+following commands **instead of** submitting a manual recording.
+
+```powershell
+.\.venv\Scripts\python.exe -m pipeline.stages.voice.chatterbox --video-id ID
+# Check output/ID/en/chatterbox-vN/narration.mp3 and captions.en.srt first.
+.\.venv\Scripts\python.exe -m pipeline.stages.voice.chatterbox --video-id ID --send
+```
+
+The first command caches scenes, normalizes the master and checks the transcript
+with Whisper. Add `--redo 3 7 --take 2` to regenerate only scenes 3 and 7 with a
+different seed. The second command requires a word match of at least 93%
+overall and at least 80% similarity within each clip.
+**Hold** pauses the video for another take. **Approve narration** queues only
+the preview render and enables synthetic media disclosure. Preview and publication
+each need separate approval. Expired requests can be restarted with `/revive ID`
+followed by the send command.
 
 ## Quick start (NVIDIA GPU)
 

@@ -35,7 +35,7 @@ class Idea(Base):
 
 # Video lifecycle. Nothing moves forward without an explicit approval row.
 VIDEO_STATES = (
-    "researching", "scripting", "script_review", "awaiting_voice", "voice_ready",
+    "researching", "scripting", "script_review", "awaiting_voice", "narration_review", "narration_hold", "voice_ready",
     "rendering", "preview_review", "approved", "rejected", "expired", "failed",
     "uploading", "processing", "published", "upload_review",
 )

@@ -38,9 +38,11 @@ def find_input(video_id: str, explicit: str | None = None) -> Path:
     return files[0]
 
 
-def clean(src: Path, dst: Path) -> dict:
+def clean(src: Path, dst: Path, *, synthetic=False) -> dict:
     v = settings.load()["voice"]
-    pre = f"highpass=f={v['highpass_hz']},afftdn=nr={v['noise_reduction_db']}:nf=-40"
+    pre = f"highpass=f={v['highpass_hz']}"
+    if not synthetic:
+        pre += f",afftdn=nr={v['noise_reduction_db']}:nf=-40"
     tmp = dst.with_suffix(".pre.wav")
     ffmpeg.run(["-i", src, "-af", pre, "-ac", "1", "-ar", "48000", tmp])
     m = ffmpeg.loudness(tmp)
@@ -159,11 +161,12 @@ def to_srt(words: list[Word], max_chars: int = 42, max_lines: int = 2, max_secon
     return "\n".join(f"{i}\n{_ts(a)} --> {_ts(b)}\n{t}\n" for i, (a, b, t) in enumerate(cues, 1))
 
 
-def ingest(video_id: str, script: dict, explicit_file: str | None = None) -> dict:
-    out = settings.output_dir(video_id, "en")
+def ingest(video_id: str, script: dict, explicit_file: str | None = None, *,
+           out=None, synthetic=False) -> dict:
+    out = out or settings.output_dir(video_id, "en")
     src = find_input(video_id, explicit_file)
     voice = out / "voice.wav"
-    levels = clean(src, voice)
+    levels = clean(src, voice, synthetic=synthetic)
     total = ffmpeg.duration(voice)
     words = fake_transcript(script, total) if llm.dry_run() else transcribe(voice)
     (out / "captions.en.srt").write_text(to_srt(words), encoding="utf-8")

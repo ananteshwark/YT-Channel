@@ -22,6 +22,8 @@ def render(payload: dict) -> None:
     vid = payload["video_id"]
     with db.session() as s:
         v = s.get(Video, vid)
+        if v.status in {"narration_review", "narration_hold"}:
+            raise RuntimeError("Narration needs approval before rendering")
         if payload.get("new_style"):
             v.visual_style = variation.next_style(v.visual_style)
         v.status = "rendering"

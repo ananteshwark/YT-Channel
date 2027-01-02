@@ -29,6 +29,13 @@ def approved_script(video_id: str) -> dict:
 @jobqueue.handler("voice_ingest")
 def voice_ingest(payload: dict) -> None:
     vid = payload["video_id"]
+    with db.session() as s:
+        video = s.get(Video, vid)
+        narration = select(db.Approval).where(db.Approval.video_id == vid,
+                                               db.Approval.kind == "narration",
+                                               db.Approval.decision == "approved")
+        if video.status in {"narration_review", "narration_hold"} or s.scalar(narration):
+            raise RuntimeError("Cannot overwrite a synthetic narration with a queued recording")
     timing = ingest.ingest(vid, approved_script(vid), payload.get("file"))
     if timing["match_ratio"] < MIN_MATCH:
         notify.send(f"🎙 {vid}: the recording only matches {timing['match_ratio']:.0%} of the approved script. "

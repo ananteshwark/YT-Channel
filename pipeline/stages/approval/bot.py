@@ -58,6 +58,12 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
             await q.message.reply_text({"approved": "✅ Approved. Recording request coming.",
                                         "rejected": "🗑 Rejected. This video is dropped.",
                                         "regenerate": "🔁 Writing a fresh version."}[decision])
+        elif kind == "narration":
+            from pipeline.stages.voice import chatterbox
+            await asyncio.to_thread(chatterbox.decide, aid, rest[0], q.message.message_id)
+            await q.edit_message_reply_markup(None)
+            await q.message.reply_text("Narration approved. Rendering the preview. No upload."
+                                       if rest[0] == "approved" else "Narration on hold. No render or upload.")
         elif kind == "publish":
             from pipeline import publishing
             publishing.decide(aid, rest[0], q.message.message_id)
